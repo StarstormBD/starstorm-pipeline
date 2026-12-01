@@ -1,0 +1,14 @@
+# StarStorm documents
+
+Read these in this order. If two documents disagree, the one higher in the list wins.
+
+| File | What it is |
+|---|---|
+| [constitution.md](constitution.md) | Team rules that override everything else: course requirements, Scala-only pipeline, pluggable components, honest results. |
+| [ERD.md](ERD.md) | ERD-01, the engineering requirements and design: requirements R1–R13 and N1–N6, architecture, Kafka topics, MongoDB collections, interfaces, probabilistic structures, repo layout (§6.5). |
+| [spec.md](spec.md) | Feature spec: user stories and acceptance scenarios per feature (F1–F13). Use it to check whether a feature is done. |
+| [team-split.md](team-split.md) | Who owns which feature and folder, the handoffs between members, and the order of work. |
+| [course-brief.md](course-brief.md) | The instructor's brief: mandatory components, deliverables, grading. |
+| `contracts.md` | (coming, ticket STA-5) Kafka message and MongoDB document shapes. |
+
+The Word and PDF versions of the ERD live in the team's shared project files. These Markdown copies are the ones to keep up to date in the repo.
