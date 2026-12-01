@@ -1,0 +1,19 @@
+# sbt / Scala
+target/
+project/target/
+project/project/
+.bsp/
+.metals/
+.bloop/
+.idea/
+.vscode/
+*.class
+*.log
+
+# secrets (the repo is public)
+.env
+
+# data and runtime state
+data/*
+!data/.gitkeep
+checkpoints/
