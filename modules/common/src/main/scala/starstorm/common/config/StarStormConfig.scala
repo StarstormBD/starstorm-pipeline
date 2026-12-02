@@ -3,9 +3,9 @@ package starstorm.common.config
 /** The shape of the `starstorm` section of conf/application.conf: one case class per section.
   * Each field maps to the key `starstorm.<section>.<field>`, e.g. `spike.rule` is `starstorm.spike.rule`.
   *
-  * Values and defaults live only in conf/application.conf (with environment overrides); the loader
-  * comes with STA-6. Secrets (GitHub tokens, the LLM key) come from `.env`, never from git.
-  * Initial values are listed in documents/contracts.md.
+  * Values and defaults live only in conf/application.conf (with environment overrides). Load and check
+  * them with `StarStormConfig.load()` ([[ConfigLoader]]). Secrets (GitHub tokens, the LLM key) come from
+  * `.env`, never from git. Initial values are listed in documents/contracts.md.
   *
   * @param source which event source the producer uses: [[starstorm.common.model.SourceName]] ("replay" or "live")
   */
@@ -22,6 +22,12 @@ final case class StarStormConfig(
     github: GitHubConfig,
     llm: LlmConfig
 )
+
+object StarStormConfig {
+
+  /** Loads and checks conf/application.conf (or the file in $STARSTORM_CONFIG). Fails fast on a bad value. */
+  def load(): StarStormConfig = ConfigLoader.load()
+}
 
 /** Test replay (F1). `speed` S replays one GitHub hour in 60/S minutes. */
 final case class ReplayConfig(date: String, speed: Int, dataDir: String)
