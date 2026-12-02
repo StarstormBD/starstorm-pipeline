@@ -6,6 +6,7 @@
 > - HyperLogLog target: mean error ≤ 2%, p95 ≤ 4%.
 > - Topic-based insight ("which kinds of repos trend most") is SHOULD, not MUST.
 > - The API and web app (F9) are out of the current split and will be built later in a separate repo.
+> - Q1 to Q2 handoff (open decision in §6.5): a `repo-windows` Kafka topic; Q2 is its own streaming job. Message and document shapes are in [contracts.md](contracts.md).
 
 |                       |                                                                                                                                     |
 |-----------------------|-------------------------------------------------------------------------------------------------------------------------------------|
