@@ -77,5 +77,5 @@ Layout: ERD-01 §6.5. Change someone else's folder only through a pull request t
 |---|---|
 | `build.sbt`, `project/`, `conf/`, `docker/`, `docker-compose.yml`, `scripts/`, `modules/common/`, `modules/producer/`, `batch/insights`, `batch/eval` | Omar |
 | `streaming/windows`, `streaming/attention` | Ahmed |
-| `streaming/alerts`, `batch/baselines`, `modules/explainer/` | Ramaa |
+| `streaming/alerts`, `batch/baselines`, `modules/explainer/` | Remaa |
 | `modules/enricher/` | Reem |

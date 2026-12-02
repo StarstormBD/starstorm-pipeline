@@ -323,10 +323,10 @@ Proposed beyond the STA-5 ticket. Please confirm or push back on STA-5 in Linear
 
 | Who | Point |
 |---|---|
-| Ahmed, Ramaa | `repo-windows` topic for Q1 → Q2 (decided 1 Dec; resolves the ERD §6.5 open decision) |
-| Ahmed, Ramaa | `repo-windows` and `repo_windows` hold only rows with attention > 0 |
+| Ahmed, Remaa | `repo-windows` topic for Q1 → Q2 (decided 1 Dec; resolves the ERD §6.5 open decision) |
+| Ahmed, Remaa | `repo-windows` and `repo_windows` hold only rows with attention > 0 |
 | Ahmed | `refType` on `GhEvent`; `GhEvent.isBot` and `Attention.score` shared in `common` so Q1, Q2 and Q3 use one rule |
-| Ramaa | Baseline mean over all 576 windows, zeros included; `starFarmShare` on alerts; `end` = end of the last spiking window |
+| Remaa | Baseline mean over all 576 windows, zeros included; `starFarmShare` on alerts; `end` = end of the last spiking window |
 | Reem | The `EnrichedRepos` interface; the band-key format; `embedding` stored as doubles |
 | Reem | Only about 2,756 new repos per hour have a description (not ~10k as in ERD §7), so the 20k and 100k LSH scaling points need more replayed hours |
 | Everyone | The `status` collection (for the web badge, STA-7 and STA-12); lowercase values (`not_found`, `description_only`, `readme`) |

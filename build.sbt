@@ -101,12 +101,12 @@ lazy val producer = (project in file("modules/producer"))
   .dependsOn(common)
   .settings(name := "producer", assemblySettings, runSettings, libraryDependencies ++= serviceDeps)
 
-// Q1 windows, Q2 alerts, Q3 attention. Owners: Ahmed (windows, attention), Ramaa (alerts).
+// Q1 windows, Q2 alerts, Q3 attention. Owners: Ahmed (windows, attention), Remaa (alerts).
 lazy val streaming = (project in file("modules/streaming"))
   .dependsOn(common)
   .settings(name := "streaming", assemblySettings, runSettings, sparkSettings)
 
-// Baselines (Ramaa), insights and accuracy runs (Omar).
+// Baselines (Remaa), insights and accuracy runs (Omar).
 lazy val batch = (project in file("modules/batch"))
   .dependsOn(common)
   .settings(name := "batch", assemblySettings, runSettings, sparkSettings)
@@ -116,7 +116,7 @@ lazy val enricher = (project in file("modules/enricher"))
   .dependsOn(common)
   .settings(name := "enricher", assemblySettings, runSettings, libraryDependencies ++= serviceDeps ++ httpDeps)
 
-// F10: LLM category and reason for alerts. Owner: Ramaa.
+// F10: LLM category and reason for alerts. Owner: Remaa.
 lazy val explainer = (project in file("modules/explainer"))
   .dependsOn(common)
   .settings(name := "explainer", assemblySettings, runSettings, libraryDependencies ++= serviceDeps ++ httpDeps)

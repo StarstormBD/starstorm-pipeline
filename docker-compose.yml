@@ -128,7 +128,7 @@ services:
       - checkpoints:/app/checkpoints
     restart: unless-stopped
 
-  # Q2 alert episodes, star-farm check (Ramaa).
+  # Q2 alert episodes, star-farm check (Remaa).
   q2-alerts:
     <<: *app
     profiles: [pipeline]
@@ -169,7 +169,7 @@ services:
       - ./conf:/app/conf:ro
     restart: unless-stopped
 
-  # F10 (Ramaa).
+  # F10 (Remaa).
   explainer:
     <<: *app
     profiles: [pipeline]
@@ -182,7 +182,7 @@ services:
 
   # ---- Batch jobs: docker compose --profile batch run --rm <service> -------------------------
 
-  # F7 baselines from the 2 previous days (Ramaa).
+  # F7 baselines from the 2 previous days (Remaa).
   batch-baselines:
     <<: *app
     profiles: [batch]

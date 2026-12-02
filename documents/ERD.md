@@ -29,7 +29,7 @@ This memo is the single agreed description of what StarStorm does and how we bui
 | عمر عنان داود خليلي (Omar, lead) | 12217955       | Author     |
 | احمد عصام نظام عيروط (Ahmad)     | 12220320       | Pending    |
 | ريم فراس عوني أبو سنينة (Reem)   | 12116170       | Pending    |
-| رماء يوسف فاروق صالح (Ramaa)     | 12325356       | Pending    |
+| رماء يوسف فاروق صالح (Remaa)     | 12325356       | Pending    |
 
 ## 2. Context and Motivation
 
@@ -249,16 +249,16 @@ starstorm-pipeline/
     │   ├── windows/      Ahmed: bot/duplicate filter, 5-min counts, HLL, CMS top 10,
     │   │                 forwarding of description-only new repos (Q1)
     │   ├── attention/    Ahmed: 1-hour attention score to repos-to-enrich (Q3, F5)
-    │   └── alerts/       Ramaa: SpikeRule, BaselineRule, FixedThresholdRule,
+    │   └── alerts/       Remaa: SpikeRule, BaselineRule, FixedThresholdRule,
     │                     alert episodes, star-farm CMS (Q2, F4, F11)
     ├── batch/
-    │   ├── baselines/    Ramaa (F7 baselines)
+    │   ├── baselines/    Remaa (F7 baselines)
     │   ├── insights/     Omar (F7 insights)
     │   └── eval/         Omar: EvalRunner and eval_runs writer; one experiment file
     │                     per structure by its owner (F8)
     ├── enricher/     Reem: github/ (GitHubClient, RestGitHubClient), embed/, lsh/,
     │                 similar/, EnricherMain (F6, F12)
-    └── explainer/    Ramaa: llm/ (LlmClient, GroqClient, NoopLlmClient),
+    └── explainer/    Remaa: llm/ (LlmClient, GroqClient, NoopLlmClient),
                       ExplainerMain (F10)
 ```
 
@@ -268,11 +268,11 @@ starstorm-pipeline/
 
 - **Contracts frozen on day 1.** The message and document shapes in common/model (with documents/contracts.md) are fixed by 2 Dec. Members whose input is not ready yet (C and D) test with fake messages built from the same case classes.
 
-- **Accuracy tool split by structure.** Omar writes the runner and the eval_runs writer; each structure's owner adds only their own experiment file: HLL and CMS top 10 (Ahmed), star-farm CMS (Ramaa), Bloom filter (Omar), LSH (Reem).
+- **Accuracy tool split by structure.** Omar writes the runner and the eval_runs writer; each structure's owner adds only their own experiment file: HLL and CMS top 10 (Ahmed), star-farm CMS (Remaa), Bloom filter (Omar), LSH (Reem).
 
 - **Bloom filter in common.** EnrichedRepos sits in common/enrich so the enricher depends only on the trait. Reem uses ExactEnrichedRepos until Omar's BloomEnrichedRepos is ready, and the switch is a config change.
 
-- **Open decision (Q1 to Q2 handoff).** A streaming query cannot read MongoDB as a stream, so Ahmed's window counts need another way to reach Ramaa's alerts. Proposed: a small repo-windows Kafka topic, with Q2 as its own streaming job keeping each repo's alert episode as state. The alternative is running Q2 inside Q1's foreachBatch, which saves a topic but couples the two jobs.
+- **Open decision (Q1 to Q2 handoff).** A streaming query cannot read MongoDB as a stream, so Ahmed's window counts need another way to reach Remaa's alerts. Proposed: a small repo-windows Kafka topic, with Q2 as its own streaming job keeping each repo's alert episode as state. The alternative is running Q2 inside Q1's foreachBatch, which saves a topic but couples the two jobs.
 
 ## 7. Probabilistic Data Structures
 

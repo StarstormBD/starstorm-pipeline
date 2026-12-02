@@ -22,7 +22,7 @@ Last updated: 2026-12-02 by Omar
 | Setup: repo, branches, folders, documents | Omar | In progress |
 | A. Ingestion and platform (Kafka, docker-compose, producer, live mode, insights, accuracy tool, Bloom filter) | Omar | In progress: contracts and stack done; producer next (STA-7) |
 | B. Streaming counts (windows, HLL, CMS top 10, attention score) | Ahmed | Not started |
-| C. Alerts (baselines, alert episodes, star-farm CMS, LLM explainer) | Ramaa | Not started |
+| C. Alerts (baselines, alert episodes, star-farm CMS, LLM explainer) | Remaa | Not started |
 | D. Enrichment and similarity (enricher, embeddings, LSH, similar repos) | Reem | Not started |
 
 ## Done
@@ -31,7 +31,7 @@ Last updated: 2026-12-02 by Omar
 - 2026-12-01: Folder structure from ERD §6.5 added.
 - 2026-12-01: Design documents added to `documents/` as Markdown; AGENTS.md and this file added.
 - 2026-12-02: STA-5 done, merged into `dev` (PR #2): [`documents/contracts.md`](documents/contracts.md), case classes in `modules/common`, and a minimal `build.sbt` (common only). Closed without a team review; feedback goes into a follow-up ticket.
-- 2026-12-02: STA-6 done on `feature/sta-6-setup`:
+- 2026-12-02: STA-6 done, merged into `dev` (PR #3):
   - `build.sbt` with all 6 modules, their dependencies and one jar each (`sbt assembly`)
   - `conf/application.conf` with env overrides and a checked loader (`StarStormConfig.load()`)
   - circe JSON for the Kafka messages (`common/kafka/Json.scala`)
@@ -46,9 +46,9 @@ Last updated: 2026-12-02 by Omar
 
 ## Next
 
-- [ ] Ahmed, Ramaa and Reem read [`documents/contracts.md`](documents/contracts.md) (their "For review" points) and reply on STA-5; any change → follow-up ticket
+- [ ] Ahmed, Remaa and Reem read [`documents/contracts.md`](documents/contracts.md) (their "For review" points) and reply on STA-5; any change → follow-up ticket
 - [ ] Set `dev` as the default branch and protect `main` and `dev` on GitHub
-- [ ] Invite Ahmed, Reem and Ramaa to the org; add `CODEOWNERS` with their GitHub usernames
+- [ ] Invite Ahmed, Reem and Remaa to the org; add `CODEOWNERS` with their GitHub usernames
 - [ ] Everyone: install JDK 17, sbt and Docker Desktop (at least 6 GB of memory); run README steps 1–3; copy `data/` from Omar instead of downloading
 - [ ] STA-7: the producer must sort each hour by `created_at`; GH Archive files are not strictly in time order (1,766 lines out of order in 2025-03-12-15)
 - [ ] Reem: add the embedding libraries (DJL / ONNX Runtime, tokenizer) to the `enricher` module through a PR on `build.sbt`

@@ -8,7 +8,7 @@ Agreed with Omar on 2026-12-01 (updated: Bloom filter to Omar, embeddings and LS
 |---|---|---|---|
 | A. Ingestion and platform | Omar (12217955) | docker-compose, Kafka, MongoDB; shared event model and config (`common`); F1 replay producer; F13 live mode; stress test (10x and 50x); F7 day insights (Spark SQL); shared accuracy-run tool (F8); the `EnrichedRepos` check used by the enricher | Bloom filter (repo already enriched?) |
 | B. Streaming counts | Ahmed (12220320) | F2 bot and duplicate filtering; 5-minute windows with watermark; F3 top 10; F5 1-hour attention score | HyperLogLog (distinct users per window), Count-Min Sketch (top 10) |
-| C. Alerts | Ramaa (12325356) | F7 baselines (Spark SQL); F4 alert episodes (open, update, close); F11 suspicious stars; F10 LLM explainer | Count-Min Sketch (star-farm accounts) |
+| C. Alerts | Remaa (12325356) | F7 baselines (Spark SQL); F4 alert episodes (open, update, close); F11 suspicious stars; F10 LLM explainer | Count-Min Sketch (star-farm accounts) |
 | D. Enrichment and similarity | Reem (12116170) | F6 enricher (GitHub API, rate limit, README storage, not-found handling); embeddings; F12 similar repos and search | LSH (random hyperplanes over embeddings) |
 
 Each owner picks their structure's parameters, justifies them, and runs its exact-vs-approximate comparison (error, memory, time, at least 3 settings) through Omar's shared accuracy-run tool. Everyone writes the report section for their own area and must be able to explain the whole design.
@@ -18,11 +18,11 @@ Each owner picks their structure's parameters, justifies them, and runs its exac
 | Boundary | Contract | Agreed by |
 |---|---|---|
 | A → B | `github-events` topic: trimmed event JSON (id, type, repo, actor, created_at, description for CreateEvent) | Omar, Ahmed (day 1) |
-| B → C | `repo_windows` and `windows` collections in MongoDB | Ahmed, Ramaa |
+| B → C | `repo_windows` and `windows` collections in MongoDB | Ahmed, Remaa |
 | B → D | `repos-to-enrich` topic (repo name, reason: attention / alert / description-only) | Ahmed, Reem |
-| C → D | alerted repos also published to `repos-to-enrich` | Ramaa, Reem |
+| C → D | alerted repos also published to `repos-to-enrich` | Remaa, Reem |
 | A → D | the enricher calls Omar's `EnrichedRepos` (Bloom filter) through its constructor; Reem uses an exact set until Omar's is ready | Omar, Reem |
-| C (batch) → C (stream) | `baselines` collection, loaded once as a broadcast table | Ramaa |
+| C (batch) → C (stream) | `baselines` collection, loaded once as a broadcast table | Remaa |
 
 ## Order
 

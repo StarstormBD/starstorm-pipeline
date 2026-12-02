@@ -218,7 +218,7 @@ final case class EvalRunDoc(
 object Structure {
   val Hll         = "hll"           // Ahmed: distinct users per window
   val CmsTop10    = "cms_top10"     // Ahmed: top 10 repos per window
-  val CmsStarFarm = "cms_star_farm" // Ramaa: stars per account
+  val CmsStarFarm = "cms_star_farm" // Remaa: stars per account
   val Bloom       = "bloom"         // Omar: already enriched?
   val Lsh         = "lsh"           // Reem: similar repos
 
