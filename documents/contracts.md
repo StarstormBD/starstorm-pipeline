@@ -1,6 +1,6 @@
 # Contracts: Kafka messages and MongoDB documents
 
-**Status:** draft for review (STA-5), 2 Dec 2026. Ahmed, Ramaa and Reem approve it on the pull request; after that, shapes change only as described in [Changing a contract](#changing-a-contract).
+**Status:** merged 2 Dec 2026 (STA-5). From now on, shapes change only as described in [Changing a contract](#changing-a-contract).
 
 This file says exactly what goes into every Kafka topic and every MongoDB collection, so each of us can build and test our part against fake data without waiting for the others. The same shapes exist as Scala case classes in `modules/common` (package `starstorm.common`). If this file and the code disagree, fix one of them in the same pull request.
 
@@ -8,6 +8,7 @@ This file says exactly what goes into every Kafka topic and every MongoDB collec
 |---|---|
 | Kafka messages, MongoDB documents, allowed values | `common/model/` |
 | Topic names and partitions | `common/kafka/Topics.scala` |
+| JSON for Kafka messages (JVM services), `to_json` options (Spark) | `common/kafka/Json.scala` |
 | Collection names and `_id` builders | `common/mongo/Collections.scala` (`Collections`, `Ids`) |
 | Config shape | `common/config/StarStormConfig.scala` |
 | "Already enriched?" interface | `common/enrich/EnrichedRepos.scala` |
@@ -30,9 +31,12 @@ Same data, two jobs: the topic is for streaming, the collection is for storage.
 4. **Allowed values** (statuses, reasons, rule names…) are lowercase strings with constants in the code, e.g. `EnrichStatus.NotFound == "not_found"`. Use the constants, not string literals.
 5. **Types** are limited to what Spark can encode: `String`, `Int`, `Long`, `Double`, `Boolean`, `Instant`, `Option`, `Seq`, `Map[String, _]`, and nested case classes. No sealed traits or `Enumeration`.
 6. **Optional fields** (`Option`) are left out of the JSON when empty. Spark's `to_json` does the same.
-7. **Kafka key = repo name** (`"owner/name"`) on every topic, so all messages about one repo stay in order.
-8. **`_id` is deterministic**, built with `Ids`. Writing the same result twice (e.g. after a restart replays a micro-batch) replaces the document instead of duplicating it (N3).
-9. **One writer per field.** `repos` and `alerts` have two writers each. Each writer has its own case class and updates only its own fields (`$set` with upsert; Spark connector `operationType=update`), so neither overwrites the other.
+7. **Writing and reading JSON** gives the same text on both sides (checked in STA-6):
+   - JVM services (producer, enricher, explainer): `Json.write(message)` and `Json.read[T](text)`
+   - Spark jobs: `from_json(col("value"), Encoders.product[T].schema)` to read; `to_json(struct(...), Json.SparkOptions)` to write. Without `Json.SparkOptions`, Spark writes times as `…:00.000Z`. Everyone can still read that, but it isn't the agreed form.
+8. **Kafka key = repo name** (`"owner/name"`) on every topic, so all messages about one repo stay in order.
+9. **`_id` is deterministic**, built with `Ids`. Writing the same result twice (e.g. after a restart replays a micro-batch) replaces the document instead of duplicating it (N3).
+10. **One writer per field.** `repos` and `alerts` have two writers each. Each writer has its own case class and updates only its own fields (`$set` with upsert; Spark connector `operationType=update`), so neither overwrites the other.
 
 The JSON examples below are made up unless they say they come from real events.
 
@@ -273,14 +277,14 @@ Re-running the same structure and setting on the same dataset replaces its docum
 
 ## Config
 
-All settings are under `starstorm` in `conf/application.conf` (STA-6), with environment overrides. Each case class field in `StarStormConfig` is the key `starstorm.<section>.<field>`. Secrets come only from `.env`.
+All settings are under `starstorm` in [`conf/application.conf`](../conf/application.conf), with environment overrides. Load them with `StarStormConfig.load()`, which stops with a clear message on a bad value. Each case class field in `StarStormConfig` is the key `starstorm.<section>.<field>`. Secrets come only from `.env`.
 
 | Key | Initial value | Used by |
 |---|---|---|
 | `source` | `replay` or `live` | producer |
-| `replay.date`, `replay.speed`, `replay.dataDir` | `2025-03-12`, 1–50, `data` | producer |
-| `kafka.bootstrapServers`, `mongo.uri`, `mongo.database` | set in STA-6 | all |
-| `streaming.windowMinutes`, `streaming.watermarkMinutes`, `streaming.checkpointDir` | 5, 10, set in STA-6 | Q1, Q2, Q3 |
+| `replay.date`, `replay.speed`, `replay.dataDir` | `2025-03-12`, 10 (1–50), `data` | producer |
+| `kafka.bootstrapServers`, `mongo.uri`, `mongo.database` | `localhost:9092`, `mongodb://localhost:27017`, `starstorm` (in Docker: `kafka:29092`, `mongodb://mongo:27017`) | all |
+| `streaming.windowMinutes`, `streaming.watermarkMinutes`, `streaming.checkpointDir` | 5, 10, `checkpoints` | Q1, Q2, Q3 |
 | `spike.rule` | `baseline` or `fixed` | Q2 |
 | `spike.ratio`, `spike.minScore`, `spike.fixedMinScore`, `spike.closeAfterQuietWindows` | 5, 10, 20, 3 | Q2 |
 | `attention.windowMinutes`, `attention.slideMinutes`, `attention.enrichThreshold` | 60, 5, 10 | Q3 |
@@ -288,7 +292,7 @@ All settings are under `starstorm` in `conf/application.conf` (STA-6), with envi
 | `enrich.checker` | `exact` until STA-22, then `bloom` | enricher |
 | `enrich.bloomExpectedRepos`, `enrich.bloomFpp` | 50,000, 0.01 | enricher |
 | `github.tokens` | from `.env` | enricher |
-| `llm.provider`, `llm.model`, `llm.apiKey` | `groq` or `noop`; model still open (ERD §10); key from `.env` | explainer |
+| `llm.provider`, `llm.model`, `llm.apiKey` | `noop` until a Groq model is chosen (ERD §10), then `groq`; key from `.env` | explainer |
 
 Thresholds are initial values, tuned on 10–11 March.
 
@@ -315,7 +319,7 @@ trait EnrichedRepos {
 
 ## For review
 
-Proposed beyond the STA-5 ticket. Please confirm or push back on the pull request.
+Proposed beyond the STA-5 ticket. Please confirm or push back on STA-5 in Linear (or tell Omar); any change goes into a follow-up ticket.
 
 | Who | Point |
 |---|---|

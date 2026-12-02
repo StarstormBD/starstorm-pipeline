@@ -1,0 +1,4 @@
+# Send only the module jars to Docker builds (docker/Dockerfile). Everything else stays out:
+# data/ alone is about 10 GB. conf/ is mounted at run time, not copied.
+*
+!modules/*/target/scala-2.12/*.jar
