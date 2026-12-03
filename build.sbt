@@ -96,10 +96,13 @@ lazy val common = (project in file("modules/common"))
     )
   )
 
+// Unit tests (`sbt <module>/test`). Optional per module (constitution VI); add `libraryDependencies += munit` to use it.
+val munit = "org.scalameta" %% "munit" % "1.0.3" % Test
+
 // F1, F13: GH Archive (replay or live) -> github-events. Owner: Omar.
 lazy val producer = (project in file("modules/producer"))
   .dependsOn(common)
-  .settings(name := "producer", assemblySettings, runSettings, libraryDependencies ++= serviceDeps)
+  .settings(name := "producer", assemblySettings, runSettings, libraryDependencies ++= serviceDeps :+ munit)
 
 // Q1 windows, Q2 alerts, Q3 attention. Owners: Ahmed (windows, attention), Remaa (alerts).
 lazy val streaming = (project in file("modules/streaming"))

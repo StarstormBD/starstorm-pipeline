@@ -1,6 +1,6 @@
 # Progress
 
-Last updated: 2026-12-02 by Omar
+Last updated: 2026-12-03 by Omar
 
 **Current phase: Build.** Contracts (STA-5) and the stack (STA-6) are ready, so feature tickets can start. GitHub housekeeping (default branch, CODEOWNERS) is still open.
 
@@ -20,7 +20,7 @@ Last updated: 2026-12-02 by Omar
 | Area | Owner | Status |
 |---|---|---|
 | Setup: repo, branches, folders, documents | Omar | In progress |
-| A. Ingestion and platform (Kafka, docker-compose, producer, live mode, insights, accuracy tool, Bloom filter) | Omar | In progress: contracts and stack done; producer next (STA-7) |
+| A. Ingestion and platform (Kafka, docker-compose, producer, live mode, insights, accuracy tool, Bloom filter) | Omar | In progress: contracts, stack and replay producer (STA-7) done; next STA-11 accuracy tool |
 | B. Streaming counts (windows, HLL, CMS top 10, attention score) | Ahmed | Not started |
 | C. Alerts (baselines, alert episodes, star-farm CMS, LLM explainer) | Remaa | Not started |
 | D. Enrichment and similarity (enricher, embeddings, LSH, similar repos) | Reem | Not started |
@@ -43,6 +43,13 @@ Last updated: 2026-12-02 by Omar
   - Spark encodes all 17 `common` case classes
   - circe and Spark JSON read each other back, with identical text when Spark uses `Json.SparkOptions`
   - host programs reach Kafka and MongoDB, and `sbt streaming/runMain` reads Kafka
+- 2026-12-03: STA-7 done (branch `feature/sta-7-replay-producer`): the replay producer in `modules/producer` (`EventSource`/`ReplaySource`, `Trim`, `Pacer`, Kafka publisher, `status` writer) and 18 munit tests.
+
+  Checked with a full replay of 12 March at 50x (host, Docker Kafka and MongoDB, `-Xmx512m`):
+  - every one of the 24 hours took 72.0 s ± 0.1 s (US8 scenario 2), max lag 0.23 s; the whole day took 28.8 min, then the producer exited with code 0
+  - Kafka received 6,005,191 events = the line count of the 24 files (0 lines skipped, none lost or doubled), spread 944k–1.09M over the 6 partitions
+  - messages have the contract shape (`refType`/`description` only on CreateEvents); `status` ended at `lastFile: "2025-03-12-23"`
+  - heap peaked at 317 MB live of 512 MB
 
 ## Next
 
@@ -50,7 +57,6 @@ Last updated: 2026-12-02 by Omar
 - [ ] Set `dev` as the default branch and protect `main` and `dev` on GitHub
 - [ ] Invite Ahmed, Reem and Remaa to the org; add `CODEOWNERS` with their GitHub usernames
 - [ ] Everyone: install JDK 17, sbt and Docker Desktop (at least 6 GB of memory); run README steps 1–3; copy `data/` from Omar instead of downloading
-- [ ] STA-7: the producer must sort each hour by `created_at`; GH Archive files are not strictly in time order (1,766 lines out of order in 2025-03-12-15)
 - [ ] Reem: add the embedding libraries (DJL / ONNX Runtime, tokenizer) to the `enricher` module through a PR on `build.sbt`
 
 ## Decisions
@@ -68,6 +74,10 @@ Last updated: 2026-12-02 by Omar
 - 2026-12-02: circe for JSON in the plain JVM services; Spark jobs use `from_json` / `to_json` with `Json.SparkOptions`.
 - 2026-12-02: Jars are built on the host (`sbt assembly`) and copied into one image per module. Spark jars leave out Hadoop and Scala, which come with the Spark 3.5.5 image.
 - 2026-12-02: Omar's laptop (15.7 GB) runs the 50x stress test (ERD §10 open question).
+- 2026-12-03: The producer loads and sorts each hour file whole before sending it. Lines in a file are up to 58 min out of order (4,609 in 2025-03-12-15), but every event is inside its file's hour.
+- 2026-12-03: The replay exits (code 0) after hour 23; the producer container uses `restart: on-failure`, so a finished replay is never sent twice. After a crash it starts again from hour 0, and Q1's watermark drops the old events sent again.
+- 2026-12-03: Kafka record timestamps are the send time, not the event time: a March 2025 timestamp would let Kafka's 7-day retention delete the data. The event time is `createdAt` in the JSON.
+- 2026-12-03: munit for unit tests where a module wants them (`sbt producer/test`).
 
 ## Open questions
 
