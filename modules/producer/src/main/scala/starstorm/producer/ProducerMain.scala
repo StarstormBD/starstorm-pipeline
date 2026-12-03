@@ -2,13 +2,16 @@ package starstorm.producer
 
 import java.nio.file.Paths
 import java.time.LocalDate
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 import scala.util.control.NonFatal
 
+import com.mongodb.{ConnectionString, MongoClientSettings}
+import com.mongodb.client.{MongoClient, MongoClients}
 import org.slf4j.LoggerFactory
 
-import starstorm.common.config.StarStormConfig
+import starstorm.common.config.{MongoConfig, StarStormConfig}
 import starstorm.common.kafka.Topics
 import starstorm.common.model.SourceName
 import starstorm.producer.source.{EventSource, ReplaySource}
@@ -55,8 +58,11 @@ object ProducerMain {
 
     KafkaPublisher.checkTopic(config.kafka.bootstrapServers, Topics.GithubEvents)
     val publisher = new KafkaPublisher(config.kafka.bootstrapServers, Topics.GithubEvents)
-    val status    = new StatusWriter(config.mongo.uri, config.mongo.database)
-    val sink      = new ProducerSink(publisher, status, config.source, speed)
+    // The producer's one MongoDB client: created here, shared by everything that writes to MongoDB
+    // (today only the status), and closed here at the end.
+    val mongo  = mongoClient(config.mongo)
+    val status = new StatusWriter(mongo.getDatabase(config.mongo.database))
+    val sink   = new ProducerSink(publisher, status, config.source, speed)
 
     // On Ctrl+C or `docker compose stop`: send what is buffered and record how far the replay got.
     val finished = new AtomicBoolean(false)
@@ -66,7 +72,7 @@ object ProducerMain {
         try publisher.close()
         finally {
           sink.writeStatus()
-          status.close()
+          mongo.close()
         }
       }
     }))
@@ -78,7 +84,18 @@ object ProducerMain {
     } finally {
       finished.set(true)
       publisher.close()
-      status.close()
+      mongo.close()
     }
   }
+
+  /** A `MongoClient` is thread-safe and keeps its own pool of connections, so one per program is enough. */
+  private def mongoClient(config: MongoConfig): MongoClient =
+    MongoClients.create(
+      MongoClientSettings
+        .builder()
+        .applyConnectionString(new ConnectionString(config.uri))
+        // Give up after 5 s instead of the default 30 s if MongoDB is down, so the replay isn't held up long.
+        .applyToClusterSettings(b => { b.serverSelectionTimeout(5, TimeUnit.SECONDS); () })
+        .build()
+    )
 }

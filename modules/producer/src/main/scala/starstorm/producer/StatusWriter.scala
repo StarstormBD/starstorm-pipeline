@@ -1,10 +1,8 @@
 package starstorm.producer
 
 import java.util.Date
-import java.util.concurrent.TimeUnit
 
-import com.mongodb.{ConnectionString, MongoClientSettings}
-import com.mongodb.client.{MongoClient, MongoClients, MongoCollection}
+import com.mongodb.client.{MongoCollection, MongoDatabase}
 import com.mongodb.client.model.{Filters, ReplaceOptions}
 import org.bson.Document
 
@@ -13,26 +11,17 @@ import starstorm.common.mongo.Collections
 
 /** Writes the one `status` document (contract: [[StatusDoc]]) that the future web badge reads:
   * source, speed and the GitHub time reached (R9, R13).
+  *
+  * It gets the database from `ProducerMain`, which owns the producer's single `MongoClient` and closes
+  * it. So this class opens and closes nothing itself.
   */
-final class StatusWriter(uri: String, database: String) extends AutoCloseable {
+final class StatusWriter(database: MongoDatabase) {
 
-  private val client: MongoClient = MongoClients.create(
-    MongoClientSettings
-      .builder()
-      .applyConnectionString(new ConnectionString(uri))
-      // Give up after 5 s instead of the default 30 s if MongoDB is down, so the replay isn't held up long.
-      .applyToClusterSettings(b => { b.serverSelectionTimeout(5, TimeUnit.SECONDS); () })
-      .build()
-  )
-
-  private val collection: MongoCollection[Document] =
-    client.getDatabase(database).getCollection(Collections.Status)
+  private val collection: MongoCollection[Document] = database.getCollection(Collections.Status)
 
   /** Replaces the document, or creates it the first time (upsert). Its `_id` is always "producer". */
   def write(status: StatusDoc): Unit =
     collection.replaceOne(Filters.eq("_id", status._id), StatusWriter.toBson(status), new ReplaceOptions().upsert(true))
-
-  override def close(): Unit = client.close()
 }
 
 object StatusWriter {
