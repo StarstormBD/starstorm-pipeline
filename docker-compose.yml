@@ -111,7 +111,9 @@ services:
     volumes:
       - ./conf:/app/conf:ro
       - ./data:/app/data
-    restart: unless-stopped
+    # Restart only after an error (exit 1). A finished replay exits 0 and must not start the day again,
+    # which would send every event twice. After a crash it starts again from hour 0.
+    restart: on-failure
 
   # Q1 window counts, top 10, distinct users (Ahmed).
   q1-windows:

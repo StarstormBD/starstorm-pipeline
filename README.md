@@ -58,10 +58,18 @@ With Kafka and MongoDB up (step 3), jobs also run from sbt or the IDE against `l
 
 ```bash
 sbt producer/run
+sbt producer/test
 sbt "streaming/runMain starstorm.streaming.windows.WindowsJob"
 ```
 
 sbt doesn't read `.env`, so set any variables in your shell or IDE run configuration. On Windows, Spark streaming checkpoints need `HADOOP_HOME` pointing to a folder with `bin/winutils.exe`.
+
+The producer replays 12 March 2025 at `starstorm.replay.speed` (one GitHub hour in 60 / speed minutes) and exits when hour 23 is sent. It logs one line per hour, e.g. `2025-03-12-15: 283,110 events in 72.0 s (target 72.0 s at 50x)`. A different speed for one run:
+
+```bash
+STARSTORM_REPLAY_SPEED=50 sbt producer/run                 # Git Bash
+$env:STARSTORM_REPLAY_SPEED=50; sbt producer/run          # PowerShell
+```
 
 ## Troubleshooting
 
