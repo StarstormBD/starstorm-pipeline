@@ -87,7 +87,7 @@ Last updated: 2026-12-06 by Ahmed
 - 2026-12-06: "Up to 10 minutes late is counted" includes exactly 10 minutes: Spark drops an event whose time equals the watermark, so the watermark delay is 10 min + 1 ms (`EventStream.watermarkDelay`, shared by Q1 and Q3).
 - 2026-12-06: Q1 recomputes `repos` totals from `repo_windows` inside MongoDB ($group then $merge) instead of adding to them, so a micro-batch replayed after a crash can't count twice. The enricher's fields are left as they are.
 - 2026-12-06: Kafka outputs of Q1 (`repo-windows`, `repos-to-enrich`) are at-least-once: a crash can send a row again. Q2 must tolerate a repeated `repo-windows` row; the enricher already skips repos it has.
-- 2026-12-06: Q1 reads at most 100k Kafka records per micro-batch and uses 6 state partitions (fixed in the checkpoint). Spark logs at WARN in the streaming jobs, our own classes at INFO: Spark's INFO lines filled several GB of container logs in one replay.
+- 2026-12-06: Q1 reads at most 100k Kafka records per micro-batch (`streaming.maxRecordsPerBatch` in conf/application.conf, env `STARSTORM_MAX_RECORDS_PER_BATCH`) and uses 6 state partitions (in code: fixed in the checkpoint, so not a setting). Spark logs at WARN in the streaming jobs, our own classes at INFO: Spark's INFO lines filled several GB of container logs in one replay.
 - 2026-12-06: The last 3 windows of the replay (23:45–23:55) stay open when the replay ends, because no later event moves the watermark past them. In live mode the next hour closes them.
 
 ## Open questions

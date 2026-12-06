@@ -46,7 +46,8 @@ object ConfigLoader {
       streaming = StreamingConfig(
         windowMinutes = c.getInt("streaming.windowMinutes"),
         watermarkMinutes = c.getInt("streaming.watermarkMinutes"),
-        checkpointDir = c.getString("streaming.checkpointDir")
+        checkpointDir = c.getString("streaming.checkpointDir"),
+        maxRecordsPerBatch = c.getLong("streaming.maxRecordsPerBatch")
       ),
       spike = SpikeConfig(
         rule = c.getString("spike.rule"),
@@ -95,6 +96,7 @@ object ConfigLoader {
       rule(c.replay.speed >= 1 && c.replay.speed <= 50, s"starstorm.replay.speed = ${c.replay.speed}, expected 1 to 50"),
       rule(c.streaming.windowMinutes > 0, "starstorm.streaming.windowMinutes must be > 0"),
       rule(c.streaming.watermarkMinutes >= 0, "starstorm.streaming.watermarkMinutes must be >= 0"),
+      rule(c.streaming.maxRecordsPerBatch > 0, "starstorm.streaming.maxRecordsPerBatch must be > 0"),
       oneOf("spike.rule", c.spike.rule, SpikeRuleName.All),
       rule(c.spike.ratio > 0, "starstorm.spike.ratio must be > 0"),
       rule(c.spike.minScore > 0, "starstorm.spike.minScore must be > 0"),

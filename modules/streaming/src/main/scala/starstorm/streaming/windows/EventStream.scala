@@ -11,16 +11,10 @@ import starstorm.common.model.GhEvent
   * so both drop exactly the same events.
   *
   * {{{
-  *   val events = EventStream.clean(EventStream.read(spark, bootstrapServers), watermarkMinutes)
+  *   val events = EventStream.clean(EventStream.read(spark, bootstrapServers, maxRecordsPerBatch), watermarkMinutes)
   * }}}
   */
 object EventStream {
-
-  /** Most Kafka records read per micro-batch. Without a limit, starting after a full replay is already in
-    * Kafka would read all 6M events in one batch and keep every window of the day in state at once.
-    * 100k records are about 20 minutes of GitHub time; the watermark moves between batches.
-    */
-  val MaxRecordsPerBatch: Long = 100000L
 
   /** The `GhEvent` columns, as Spark reads them from the contract JSON. */
   val Schema = Encoders.product[GhEvent].schema
@@ -30,15 +24,19 @@ object EventStream {
 
   /** `github-events` as a stream of [[GhEvent]], from the earliest offset when there is no checkpoint yet.
     * Records that aren't valid contract JSON (no id, repo, type, actor or time) are dropped.
+    *
+    * `maxRecordsPerBatch` (`starstorm.streaming.maxRecordsPerBatch`): without a limit, starting after a full
+    * replay is already in Kafka would read all 6M events in one batch and keep every window of the day in
+    * state at once. 100k records are about 20 minutes of GitHub time; the watermark moves between batches.
     */
-  def read(spark: SparkSession, bootstrapServers: String): Dataset[GhEvent] =
+  def read(spark: SparkSession, bootstrapServers: String, maxRecordsPerBatch: Long): Dataset[GhEvent] =
     parse(
       spark.readStream
         .format("kafka")
         .option("kafka.bootstrap.servers", bootstrapServers)
         .option("subscribe", Topics.GithubEvents.name)
         .option("startingOffsets", "earliest")
-        .option("maxOffsetsPerTrigger", MaxRecordsPerBatch)
+        .option("maxOffsetsPerTrigger", maxRecordsPerBatch)
         .load()
     )
 

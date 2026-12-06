@@ -43,7 +43,10 @@ object WindowsJob {
     val sink   = new WindowsSink(config)
 
     try {
-      val events = EventStream.clean(EventStream.read(spark, config.kafka.bootstrapServers), config.streaming.watermarkMinutes)
+      val events = EventStream.clean(
+        EventStream.read(spark, config.kafka.bootstrapServers, config.streaming.maxRecordsPerBatch),
+        config.streaming.watermarkMinutes
+      )
       val checkpoints = Paths.get(config.streaming.checkpointDir)
 
       val windows = startWindows(
