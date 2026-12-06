@@ -107,7 +107,7 @@ lazy val producer = (project in file("modules/producer"))
 // Q1 windows, Q2 alerts, Q3 attention. Owners: Ahmed (windows, attention), Remaa (alerts).
 lazy val streaming = (project in file("modules/streaming"))
   .dependsOn(common)
-  .settings(name := "streaming", assemblySettings, runSettings, sparkSettings)
+  .settings(name := "streaming", assemblySettings, runSettings, sparkSettings, libraryDependencies += munit)
 
 // Baselines (Remaa), insights and accuracy runs (Omar).
 lazy val batch = (project in file("modules/batch"))
