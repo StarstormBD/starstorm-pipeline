@@ -36,8 +36,8 @@ final case class KafkaConfig(bootstrapServers: String)
 
 final case class MongoConfig(uri: String, database: String)
 
-/** Event-time windows shared by Q1, Q2 and Q3. */
-final case class StreamingConfig(windowMinutes: Int, watermarkMinutes: Int, checkpointDir: String)
+/** Event-time windows shared by Q1, Q2 and Q3. `maxRecordsPerBatch`: most Kafka records read per micro-batch. */
+final case class StreamingConfig(windowMinutes: Int, watermarkMinutes: Int, checkpointDir: String, maxRecordsPerBatch: Long)
 
 /** Spike rule (F4). `rule` is [[starstorm.common.model.SpikeRuleName]] ("baseline" or "fixed"). */
 final case class SpikeConfig(

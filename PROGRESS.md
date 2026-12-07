@@ -1,6 +1,6 @@
 # Progress
 
-Last updated: 2026-12-03 by Omar
+Last updated: 2026-12-06 by Ahmed
 
 **Current phase: Build.** Contracts (STA-5) and the stack (STA-6) are ready, so feature tickets can start. GitHub housekeeping (default branch, CODEOWNERS) is still open.
 
@@ -21,7 +21,7 @@ Last updated: 2026-12-03 by Omar
 |---|---|---|
 | Setup: repo, branches, folders, documents | Omar | In progress |
 | A. Ingestion and platform (Kafka, docker-compose, producer, live mode, insights, accuracy tool, Bloom filter) | Omar | In progress: contracts, stack and replay producer (STA-7) done; next STA-11 accuracy tool |
-| B. Streaming counts (windows, HLL, CMS top 10, attention score) | Ahmed | Not started |
+| B. Streaming counts (windows, HLL, CMS top 10, attention score) | Ahmed | In progress: Q1 window counts (STA-8) done; next STA-15 HyperLogLog, STA-16 top 10, STA-17 attention score |
 | C. Alerts (baselines, alert episodes, star-farm CMS, LLM explainer) | Remaa | Not started |
 | D. Enrichment and similarity (enricher, embeddings, LSH, similar repos) | Reem | Not started |
 
@@ -50,6 +50,12 @@ Last updated: 2026-12-03 by Omar
   - Kafka received 6,005,191 events = the line count of the 24 files (0 lines skipped, none lost or doubled), spread 944k–1.09M over the 6 partitions
   - messages have the contract shape (`refType`/`description` only on CreateEvents); `status` ended at `lastFile: "2025-03-12-23"`
   - heap peaked at 317 MB live of 512 MB
+- 2026-12-06: STA-8 done (branch `feature/sta-8-window-counts`): Q1 in `modules/streaming/.../windows` (`WindowsJob`, `EventStream` for reading and cleaning, shared with Q3; `WindowCounts`; `WindowsSink`) and 12 munit tests (`sbt streaming/test`; the streaming ones need Linux or winutils).
+
+  Checked with a full replay of 12 March at 50x (Docker, Q1 killed with SIGKILL after hour 9 and restarted 30 s later), against an exact Spark batch recount of the 24 raw files:
+  - `repo_windows` 267,982 rows, `windows` 285 windows (4,273 type counts), `repos` 130,276 repos: all identical to the recount, none missing or extra (FR-016)
+  - `repo-windows` topic: 267,982 messages, one per row; `repos-to-enrich`: all 49,990 new repos with a description, plus 7 duplicates from the kill (at-least-once)
+  - each window reached MongoDB 0.5–1 s after the watermark passed it (N2: 30 s); after the restart Q1 caught up 5 windows in 20 s
 
 ## Next
 
@@ -78,7 +84,12 @@ Last updated: 2026-12-03 by Omar
 - 2026-12-03: The replay exits (code 0) after hour 23; the producer container uses `restart: on-failure`, so a finished replay is never sent twice. After a crash it starts again from hour 0, and Q1's watermark drops the old events sent again.
 - 2026-12-03: Kafka record timestamps are the send time, not the event time: a March 2025 timestamp would let Kafka's 7-day retention delete the data. The event time is `createdAt` in the JSON.
 - 2026-12-03: munit for unit tests where a module wants them (`sbt producer/test`).
+- 2026-12-06: "Up to 10 minutes late is counted" includes exactly 10 minutes: Spark drops an event whose time equals the watermark, so the watermark delay is 10 min + 1 ms (`EventStream.watermarkDelay`, shared by Q1 and Q3).
+- 2026-12-06: Q1 recomputes `repos` totals from `repo_windows` inside MongoDB ($group then $merge) instead of adding to them, so a micro-batch replayed after a crash can't count twice. The enricher's fields are left as they are.
+- 2026-12-06: Kafka outputs of Q1 (`repo-windows`, `repos-to-enrich`) are at-least-once: a crash can send a row again. Q2 must tolerate a repeated `repo-windows` row; the enricher already skips repos it has.
+- 2026-12-06: Q1 reads at most 100k Kafka records per micro-batch (`streaming.maxRecordsPerBatch` in conf/application.conf, env `STARSTORM_MAX_RECORDS_PER_BATCH`) and uses 6 state partitions (in code: fixed in the checkpoint, so not a setting). Spark logs at WARN in the streaming jobs, our own classes at INFO: Spark's INFO lines filled several GB of container logs in one replay.
+- 2026-12-06: The last 3 windows of the replay (23:45–23:55) stay open when the replay ends, because no later event moves the watermark past them. In live mode the next hour closes them.
 
 ## Open questions
 
-- LSH scaling test (STA-13): only about 2,756 new repos per hour carry a description in 2025-03-12-15, not ~10k as ERD §7 assumes. The 20k and 100k points need more replayed hours than planned (a full day gives about 66k), or other hours. Reem to decide.
+- LSH scaling test (STA-13): only about 2,756 new repos per hour carry a description in 2025-03-12-15, not ~10k as ERD §7 assumes. The 20k and 100k points need more replayed hours than planned (a full day gives about 66k), or other hours. Reem to decide. Measured on 12 March: 49,990 new repos with a description in the whole day, after dropping bots and duplicates (STA-8).

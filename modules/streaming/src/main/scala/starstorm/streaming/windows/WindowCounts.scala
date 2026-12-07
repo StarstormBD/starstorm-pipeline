@@ -1,0 +1,100 @@
+package starstorm.streaming.windows
+
+import org.apache.spark.sql.{DataFrame, Dataset, Encoder, Encoders}
+import org.apache.spark.sql.catalyst.encoders.ExpressionEncoder
+import org.apache.spark.sql.expressions.{Aggregator, UserDefinedFunction}
+import org.apache.spark.sql.functions._
+
+import starstorm.common.model.{Attention, EnrichReason, EventType, GhEvent, RefType, RepoToEnrich, RepoWindow}
+
+/** The counting steps of Q1 (F2), as plain DataFrame functions so the same code runs on a stream (the job)
+  * and on a static Dataset (tests). All take cleaned events ([[EventStream.clean]]).
+  */
+object WindowCounts {
+
+  /** Each repo's counts in each `windowMinutes` tumbling window of event time (ERD §3), one row per
+    * (repo, window) with at least one event, attention 0 included.
+    *
+    * On a stream in append mode, a window's rows are emitted once, when the watermark passes the window's
+    * end, and all rows of one window come out in the same micro-batch (the watermark is one value for the
+    * whole query). [[WindowsSink]] relies on that to total each window.
+    */
+  def repoWindows(events: Dataset[GhEvent], windowMinutes: Int): Dataset[RepoWindow] = {
+    import events.sparkSession.implicits._
+    // Distinct non-bot users (bots are already gone): collect_set ignores the nulls of other event types.
+    def distinctUsers(eventType: String) =
+      size(collect_set(when(col("eventType") === eventType, col("actor")))).cast("long")
+
+    events
+      .groupBy(window(col("createdAt"), s"$windowMinutes minutes"), col("repo"))
+      .agg(
+        countByType(col("eventType")).as("eventsByType"),
+        distinctUsers(EventType.Watch).as("stars"),
+        distinctUsers(EventType.Fork).as("forks")
+      )
+      .select(
+        col("repo"),
+        col("window.start").as("windowStart"),
+        col("window.end").as("windowEnd"),
+        col("eventsByType"),
+        col("stars"),
+        col("forks"),
+        attention(col("stars"), col("forks")).as("attention")
+      )
+      .as[RepoWindow]
+  }
+
+  /** Per window, from all of its [[repoWindows]] rows: `windowStart`, `windowEnd`, `totalEvents` and
+    * `eventsByType` across every repo. Runs on a micro-batch (static Dataset) that holds whole windows.
+    */
+  def windowTotals(rows: Dataset[RepoWindow]): DataFrame =
+    rows
+      .select(col("windowStart"), col("windowEnd"), explode(col("eventsByType")).as(Seq("eventType", "events")))
+      .groupBy("windowStart", "windowEnd", "eventType")
+      .agg(sum("events").as("events"))
+      .groupBy("windowStart", "windowEnd")
+      .agg(
+        sum("events").as("totalEvents"),
+        map_from_entries(collect_list(struct(col("eventType"), col("events")))).as("eventsByType")
+      )
+
+  /** Q1's requests for new repos (ERD §6.1): a CreateEvent of a repository that carries a description,
+    * sent to `repos-to-enrich` with reason `description_only` so the enricher can embed it with no
+    * GitHub call. `at` is the CreateEvent's time.
+    */
+  def newRepoRequests(events: Dataset[GhEvent]): Dataset[RepoToEnrich] = {
+    import events.sparkSession.implicits._
+    events
+      .where(
+        col("eventType") === EventType.Create &&
+          col("refType") === RefType.Repository &&
+          length(trim(col("description"))) > 0
+      )
+      .select(
+        col("repo"),
+        lit(EnrichReason.DescriptionOnly).as("reason"),
+        col("description"),
+        col("createdAt").as("at")
+      )
+      .as[RepoToEnrich]
+  }
+
+  /** [[Attention.score]] as a Spark function: one rule for the top 10, alerts and enrichment. */
+  val attention: UserDefinedFunction = udf((stars: Long, forks: Long) => Attention.score(stars, forks))
+
+  /** Counts events per event type name, as a map. Works in a streaming aggregation: its buffer is kept in
+    * the state store, one small map per (repo, window).
+    */
+  object EventsByType extends Aggregator[String, Map[String, Long], Map[String, Long]] {
+    override def zero: Map[String, Long] = Map.empty
+    override def reduce(counts: Map[String, Long], eventType: String): Map[String, Long] =
+      counts.updated(eventType, counts.getOrElse(eventType, 0L) + 1L)
+    override def merge(a: Map[String, Long], b: Map[String, Long]): Map[String, Long] =
+      b.foldLeft(a) { case (acc, (eventType, n)) => acc.updated(eventType, acc.getOrElse(eventType, 0L) + n) }
+    override def finish(counts: Map[String, Long]): Map[String, Long] = counts
+    override def bufferEncoder: Encoder[Map[String, Long]] = ExpressionEncoder[Map[String, Long]]()
+    override def outputEncoder: Encoder[Map[String, Long]] = ExpressionEncoder[Map[String, Long]]()
+  }
+
+  private val countByType: UserDefinedFunction = udaf(EventsByType, Encoders.STRING)
+}
