@@ -109,10 +109,11 @@ lazy val streaming = (project in file("modules/streaming"))
   .dependsOn(common)
   .settings(name := "streaming", assemblySettings, runSettings, sparkSettings, libraryDependencies += munit)
 
-// Baselines (Remaa), insights and accuracy runs (Omar).
+// Baselines (Remaa), insights and accuracy runs (Omar). Depends on streaming so batch reuses Q1's
+// cleaning and window counts on files (spark.read instead of spark.readStream, ERD §6.2).
 lazy val batch = (project in file("modules/batch"))
-  .dependsOn(common)
-  .settings(name := "batch", assemblySettings, runSettings, sparkSettings)
+  .dependsOn(common, streaming)
+  .settings(name := "batch", assemblySettings, runSettings, sparkSettings, libraryDependencies += munit)
 
 // F6, F12: GitHub README, embeddings, LSH. Owner: Reem (embedding libraries to be added by her PR).
 lazy val enricher = (project in file("modules/enricher"))
