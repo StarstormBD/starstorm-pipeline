@@ -114,10 +114,24 @@ lazy val batch = (project in file("modules/batch"))
   .dependsOn(common)
   .settings(name := "batch", assemblySettings, runSettings, sparkSettings)
 
-// F6, F12: GitHub README, embeddings, LSH. Owner: Reem (embedding libraries to be added by her PR).
+// Embeddings (F12): all-MiniLM-L6-v2 as ONNX, run by DJL. The onnxruntime-engine and tokenizers jars
+// bundle their native libraries (Linux x86_64/aarch64, macOS aarch64), so nothing is downloaded at runtime.
+val djlVersion = "0.41.0"
+val djlDeps = Seq(
+  "ai.djl"             % "api"                % djlVersion,
+  "ai.djl.onnxruntime" % "onnxruntime-engine" % djlVersion,
+  "ai.djl.huggingface" % "tokenizers"         % djlVersion
+)
+
+// F6, F12: GitHub README, embeddings, LSH. Owner: Reem.
 lazy val enricher = (project in file("modules/enricher"))
   .dependsOn(common)
-  .settings(name := "enricher", assemblySettings, runSettings, libraryDependencies ++= serviceDeps ++ httpDeps)
+  .settings(
+    name := "enricher",
+    assemblySettings,
+    runSettings,
+    libraryDependencies ++= serviceDeps ++ httpDeps ++ djlDeps :+ munit
+  )
 
 // F10: LLM category and reason for alerts. Owner: Remaa.
 lazy val explainer = (project in file("modules/explainer"))
