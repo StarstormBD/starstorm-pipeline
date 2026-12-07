@@ -130,7 +130,12 @@ lazy val enricher = (project in file("modules/enricher"))
     name := "enricher",
     assemblySettings,
     runSettings,
-    libraryDependencies ++= serviceDeps ++ httpDeps ++ djlDeps :+ munit
+    libraryDependencies ++= serviceDeps ++ httpDeps ++ djlDeps :+ munit,
+    // DJL's native libraries can be loaded by only one classloader per JVM, so tests run in their own
+    // JVM; otherwise a second `test` in the same sbt session fails with UnsatisfiedLinkError.
+    // The repo root is the working directory, so data/models/ is found.
+    Test / fork          := true,
+    Test / baseDirectory := (ThisBuild / baseDirectory).value
   )
 
 // F10: LLM category and reason for alerts. Owner: Remaa.
