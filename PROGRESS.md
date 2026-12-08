@@ -1,6 +1,6 @@
 # Progress
 
-Last updated: 2026-12-06 by Ahmed
+Last updated: 2026-12-07 by Reem
 
 **Current phase: Build.** Contracts (STA-5) and the stack (STA-6) are ready, so feature tickets can start. GitHub housekeeping (default branch, CODEOWNERS) is still open.
 
@@ -23,7 +23,7 @@ Last updated: 2026-12-06 by Ahmed
 | A. Ingestion and platform (Kafka, docker-compose, producer, live mode, insights, accuracy tool, Bloom filter) | Omar | In progress: contracts, stack and replay producer (STA-7) done; next STA-11 accuracy tool |
 | B. Streaming counts (windows, HLL, CMS top 10, attention score) | Ahmed | In progress: Q1 window counts (STA-8) done; next STA-15 HyperLogLog, STA-16 top 10, STA-17 attention score |
 | C. Alerts (baselines, alert episodes, star-farm CMS, LLM explainer) | Remaa | Not started |
-| D. Enrichment and similarity (enricher, embeddings, LSH, similar repos) | Reem | Not started |
+| D. Enrichment and similarity (enricher, embeddings, LSH, similar repos) | Reem | In progress: F12 core (embeddings, LSH, `repos` writes) done on `feature/F12-embedder-lsh`, not merged yet; next F6 GitHub client and `EnricherMain` (integration) |
 
 ## Done
 
@@ -56,6 +56,16 @@ Last updated: 2026-12-06 by Ahmed
   - `repo_windows` 267,982 rows, `windows` 285 windows (4,273 type counts), `repos` 130,276 repos: all identical to the recount, none missing or extra (FR-016)
   - `repo-windows` topic: 267,982 messages, one per row; `repos-to-enrich`: all 49,990 new repos with a description, plus 7 duplicates from the kill (at-least-once)
   - each window reached MongoDB 0.5–1 s after the watermark passed it (N2: 30 s); after the restart Q1 caught up 5 windows in 20 s
+- 2026-12-07: F12 core done (branch `feature/F12-embedder-lsh`, not merged yet), in `modules/enricher`:
+  - `embed/`: `Embedder` trait (384 numbers, `Embedder.checked`) and `MiniLmEmbedder` (all-MiniLM-L6-v2 ONNX run by DJL 0.41.0: 256 tokens, mean pooling, L2 normalization)
+  - `lsh/`: `LshIndex` (16 bands × 8 bits, band keys as in contracts.md) and `LshConfigStore` (writes `lsh_config` once, then only reads it; safe when several enrichers start together)
+  - `RepoEnricher` and `MongoRepoStore`: embedding, `textSource` and `lshBands` written together with `$set`/upsert on the enricher's fields only; `lshBands` index; a late description-only message never replaces data from GitHub
+  - `build.sbt` (enricher only): DJL libraries, munit, tests in a forked JVM; `scripts/download-model.sh` (pinned model files into `data/models/`, gitignored)
+
+  Checked:
+  - `sbt enricher/test`: 80 passed, 0 failed, 0 skipped (with the real model and a MongoDB; without MongoDB its 26 tests are skipped)
+  - Scala vectors match Python sentence-transformers on 4 texts (short, over 256 tokens, emoji/Unicode, one word): cosine 1.000000000, max difference 2.4e-7
+  - 200 description-only writes racing Q1-style upserts were all stored, with Q1's fields kept
 
 ## Next
 
@@ -63,7 +73,13 @@ Last updated: 2026-12-06 by Ahmed
 - [ ] Set `dev` as the default branch and protect `main` and `dev` on GitHub
 - [ ] Invite Ahmed, Reem and Remaa to the org; add `CODEOWNERS` with their GitHub usernames
 - [ ] Everyone: install JDK 17, sbt and Docker Desktop (at least 6 GB of memory); run README steps 1–3; copy `data/` from Omar instead of downloading
-- [ ] Reem: add the embedding libraries (DJL / ONNX Runtime, tokenizer) to the `enricher` module through a PR on `build.sbt`
+- [x] Reem: add the embedding libraries (DJL / ONNX Runtime, tokenizer) to the `enricher` module through a PR on `build.sbt` (on `feature/F12-embedder-lsh`)
+- [ ] Reem: open the F12 core PR into `dev`
+- [ ] Reem (integration): F6 GitHub client (`github/`: README, description, topics, rate limit, not found)
+- [ ] Reem (integration): `EnricherMain`: Kafka consumer for `repos-to-enrich`, `EnrichedRepos` check, `LshConfigStore` and `MongoRepoStore.ensureIndexes` at startup, and the oversized-README fallback
+- [ ] Reem (integration): config (`starstorm.embed.modelDir`, LSH seed) in `conf/application.conf` and `StarStormConfig`
+- [ ] Reem (integration): Docker: mount `data/models/` read-only in the enricher container; check DJL's native library cache works for the `spark` user
+- [ ] Reem (integration): add "larger than 15 MiB" to the `readme` field in contracts.md and `Documents.scala`
 
 ## Decisions
 
@@ -89,6 +105,9 @@ Last updated: 2026-12-06 by Ahmed
 - 2026-12-06: Kafka outputs of Q1 (`repo-windows`, `repos-to-enrich`) are at-least-once: a crash can send a row again. Q2 must tolerate a repeated `repo-windows` row; the enricher already skips repos it has.
 - 2026-12-06: Q1 reads at most 100k Kafka records per micro-batch (`streaming.maxRecordsPerBatch` in conf/application.conf, env `STARSTORM_MAX_RECORDS_PER_BATCH`) and uses 6 state partitions (in code: fixed in the checkpoint, so not a setting). Spark logs at WARN in the streaming jobs, our own classes at INFO: Spark's INFO lines filled several GB of container logs in one replay.
 - 2026-12-06: The last 3 windows of the replay (23:45–23:55) stay open when the replay ends, because no later event moves the watermark past them. In live mode the next hour closes them.
+- 2026-12-07: Embedding model pinned to Hugging Face commit `1110a243fdf4706b3f48f1d95db1a4f5529b4d41` (files checked by SHA-256). Texts are cut at 256 tokens (sentence-transformers' `max_seq_length`), not the 128 in `tokenizer.json`; the future Python API must do the same and read the hyperplanes from `lsh_config`.
+- 2026-12-07: A fetched repo with no README but a description is embedded from the description (`textSource = description`). A description-only repo that becomes `not_found` keeps its embedding. READMEs are embedded as is; cleaning them waits for the search accuracy runs.
+- 2026-12-07: READMEs over 15 MiB (UTF-8) are not stored or truncated: `RepoEnricher` throws `ReadmeTooLarge` before any write. At integration, the enricher treats such a repo as having no README (description embedded if present, otherwise no new embedding).
 
 ## Open questions
 
