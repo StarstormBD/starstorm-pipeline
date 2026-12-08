@@ -109,15 +109,35 @@ lazy val streaming = (project in file("modules/streaming"))
   .dependsOn(common)
   .settings(name := "streaming", assemblySettings, runSettings, sparkSettings, libraryDependencies += munit)
 
-// Baselines (Remaa), insights and accuracy runs (Omar).
+// Baselines (Remaa), insights and accuracy runs (Omar). Depends on streaming so batch reuses Q1's
+// cleaning and window counts on files (spark.read instead of spark.readStream, ERD §6.2).
 lazy val batch = (project in file("modules/batch"))
-  .dependsOn(common)
-  .settings(name := "batch", assemblySettings, runSettings, sparkSettings)
+  .dependsOn(common, streaming)
+  .settings(name := "batch", assemblySettings, runSettings, sparkSettings, libraryDependencies += munit)
 
-// F6, F12: GitHub README, embeddings, LSH. Owner: Reem (embedding libraries to be added by her PR).
+// Embeddings (F12): all-MiniLM-L6-v2 as ONNX, run by DJL. The onnxruntime-engine and tokenizers jars
+// bundle their native libraries (Linux x86_64/aarch64, macOS aarch64), so nothing is downloaded at runtime.
+val djlVersion = "0.41.0"
+val djlDeps = Seq(
+  "ai.djl"             % "api"                % djlVersion,
+  "ai.djl.onnxruntime" % "onnxruntime-engine" % djlVersion,
+  "ai.djl.huggingface" % "tokenizers"         % djlVersion
+)
+
+// F6, F12: GitHub README, embeddings, LSH. Owner: Reem.
 lazy val enricher = (project in file("modules/enricher"))
   .dependsOn(common)
-  .settings(name := "enricher", assemblySettings, runSettings, libraryDependencies ++= serviceDeps ++ httpDeps)
+  .settings(
+    name := "enricher",
+    assemblySettings,
+    runSettings,
+    libraryDependencies ++= serviceDeps ++ httpDeps ++ djlDeps :+ munit,
+    // DJL's native libraries can be loaded by only one classloader per JVM, so tests run in their own
+    // JVM; otherwise a second `test` in the same sbt session fails with UnsatisfiedLinkError.
+    // The repo root is the working directory, so data/models/ is found.
+    Test / fork          := true,
+    Test / baseDirectory := (ThisBuild / baseDirectory).value
+  )
 
 // F10: LLM category and reason for alerts. Owner: Remaa.
 lazy val explainer = (project in file("modules/explainer"))

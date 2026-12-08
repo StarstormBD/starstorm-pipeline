@@ -23,7 +23,7 @@ Last updated: 2026-12-08 by Remaa
 | A. Ingestion and platform (Kafka, docker-compose, producer, live mode, insights, accuracy tool, Bloom filter) | Omar | In progress: contracts, stack and replay producer (STA-7) done; next STA-11 accuracy tool |
 | B. Streaming counts (windows, HLL, CMS top 10, attention score) | Ahmed | In progress: Q1 window counts (STA-8) done; next STA-15 HyperLogLog, STA-16 top 10, STA-17 attention score |
 | C. Alerts (baselines, alert episodes, star-farm CMS, LLM explainer) | Remaa | In progress: baselines (STA-9, PR #7) and alert episodes (STA-18) done; next STA-20 LLM explainer |
-| D. Enrichment and similarity (enricher, embeddings, LSH, similar repos) | Reem | Not started |
+| D. Enrichment and similarity (enricher, embeddings, LSH, similar repos) | Reem | In progress: F12 core (embeddings, LSH, `repos` writes) done on `feature/F12-embedder-lsh`, not merged yet; next F6 GitHub client and `EnricherMain` (integration) |
 
 ## Done
 
@@ -56,6 +56,30 @@ Last updated: 2026-12-08 by Remaa
   - `repo_windows` 267,982 rows, `windows` 285 windows (4,273 type counts), `repos` 130,276 repos: all identical to the recount, none missing or extra (FR-016)
   - `repo-windows` topic: 267,982 messages, one per row; `repos-to-enrich`: all 49,990 new repos with a description, plus 7 duplicates from the kill (at-least-once)
   - each window reached MongoDB 0.5–1 s after the watermark passed it (N2: 30 s); after the restart Q1 caught up 5 windows in 20 s
+- 2026-12-07: F12 core done (branch `feature/F12-embedder-lsh`, not merged yet), in `modules/enricher`:
+  - `embed/`: `Embedder` trait (384 numbers, `Embedder.checked`) and `MiniLmEmbedder` (all-MiniLM-L6-v2 ONNX run by DJL 0.41.0: 256 tokens, mean pooling, L2 normalization)
+  - `lsh/`: `LshIndex` (16 bands × 8 bits, band keys as in contracts.md) and `LshConfigStore` (writes `lsh_config` once, then only reads it; safe when several enrichers start together)
+  - `RepoEnricher` and `MongoRepoStore`: embedding, `textSource` and `lshBands` written together with `$set`/upsert on the enricher's fields only; `lshBands` index; a late description-only message never replaces data from GitHub
+  - `build.sbt` (enricher only): DJL libraries, munit, tests in a forked JVM; `scripts/download-model.sh` (pinned model files into `data/models/`, gitignored)
+
+  Checked:
+  - `sbt enricher/test`: 80 passed, 0 failed, 0 skipped (with the real model and a MongoDB; without MongoDB its 26 tests are skipped)
+  - Scala vectors match Python sentence-transformers on 4 texts (short, over 256 tokens, emoji/Unicode, one word): cosine 1.000000000, max difference 2.4e-7
+  - 200 description-only writes racing Q1-style upserts were all stored, with Q1's fields kept
+- 2026-12-08: STA-9 done (branch `feature/F7-baselines`): the baselines batch job in `modules/batch/.../baselines` (`BaselinesJob`, `BaselineDays`, `GhArchive` for reading raw hour files with Spark, `Baselines`) and 9 munit tests (`sbt batch/test`). `build.sbt`: `batch` now depends on `streaming` and has munit (Omar to review in the PR).
+
+  Checked on 10–11 March (48 files, host, local MongoDB, `sbt "batch/runMain starstorm.batch.baselines.BaselinesJob"`):
+  - 227,764 repos got a baseline, all with `windows` 576 and `days` 10–11 March; the job took 95–120 s
+  - an independent recount of the raw files with zcat/grep/gawk (no Spark, no project code) gave the same 227,764 repos and identical mean and stddev for every one (largest difference 0)
+  - spot check (FR-006): codecrafters-io/build-your-own-x mean 4.70 ± 2.83 per window (attention in 563 of 576 windows); public-apis/public-apis 2.47 ± 1.80; highest is mannaandpoem/OpenManus 21.41 ± 13.77. Repos with no non-bot star or fork in the 2 days have no document
+  - a rerun replaced every document and deleted only a planted document from an "earlier run"
+
+  Checked in Docker (`sbt assembly`, `docker compose --profile batch run --rm batch-baselines`, spark-submit in the Spark 3.5.5 image), each run compared with the independent recount:
+  - replay mode: the same 227,764 baselines, identical to the host run and the recount; it deleted exactly the 5,735 documents of the earlier live run that it didn't replace
+  - live mode (`-e STARSTORM_SOURCE=live`, 2026 files from `scripts/download-data.sh`), processed day = today in UTC:
+    - at 23:41 UTC on 7 Dec it used 5–6 Dec; with 5 Dec not downloaded it logged the 24 missing files and used 288 windows (3,773 repos); with all 48 files, 576 windows (6,928 repos)
+    - at 00:05 UTC on 8 Dec it used 6–7 Dec; 2026-12-07-23 was not yet published, so it logged that one file and used 564 windows (6,456 repos)
+    - every run: mean and stddev identical to the recount for every repo (largest difference 0); 20–60 s per run (2026 hour files are 3–4 MB, not ~100 MB)
 - 2026-12-08: STA-18 done (branch `feature/F4-alert-episodes`): Q2 in `modules/streaming/.../alerts` (`SpikeRule` with `BaselineRule` and `FixedThresholdRule`, chosen by `spike.rule`; `Episodes`, a `flatMapGroupsWithState` state machine per repo; `AlertsSink`; `AlertsJob`) and 16 munit tests (`sbt streaming/test`). `AlertsReplayCheck` (test scope) runs the real query over a whole day without Kafka.
 
   Checked on 12 March, against an independent recount of the raw files with zcat/grep/gawk (no Spark, no project code):
@@ -70,7 +94,13 @@ Last updated: 2026-12-08 by Remaa
 - [ ] Set `dev` as the default branch and protect `main` and `dev` on GitHub
 - [ ] Invite Ahmed, Reem and Remaa to the org; add `CODEOWNERS` with their GitHub usernames
 - [ ] Everyone: install JDK 17, sbt and Docker Desktop (at least 6 GB of memory); run README steps 1–3; copy `data/` from Omar instead of downloading
-- [ ] Reem: add the embedding libraries (DJL / ONNX Runtime, tokenizer) to the `enricher` module through a PR on `build.sbt`
+- [x] Reem: add the embedding libraries (DJL / ONNX Runtime, tokenizer) to the `enricher` module through a PR on `build.sbt` (on `feature/F12-embedder-lsh`)
+- [ ] Reem: open the F12 core PR into `dev`
+- [ ] Reem (integration): F6 GitHub client (`github/`: README, description, topics, rate limit, not found)
+- [ ] Reem (integration): `EnricherMain`: Kafka consumer for `repos-to-enrich`, `EnrichedRepos` check, `LshConfigStore` and `MongoRepoStore.ensureIndexes` at startup, and the oversized-README fallback
+- [ ] Reem (integration): config (`starstorm.embed.modelDir`, LSH seed) in `conf/application.conf` and `StarStormConfig`
+- [ ] Reem (integration): Docker: mount `data/models/` read-only in the enricher container; check DJL's native library cache works for the `spark` user
+- [ ] Reem (integration): add "larger than 15 MiB" to the `readme` field in contracts.md and `Documents.scala`
 - [ ] Ahmed: two `WindowsStreamSpec` tests (US1 scenario 4, FR-016) take 31–44 s on Remaa's Windows laptop and fail on munit's 30 s timeout, also on `dev`. `AlertsStreamSpec` raises `munitTimeout` to 3 min for the same reason
 - [ ] Tell Ahmed (Q3) and Reem (enricher): Q2 now sends `repos-to-enrich` requests with reason `alert`, one per opened alert
 
@@ -98,6 +128,13 @@ Last updated: 2026-12-08 by Remaa
 - 2026-12-06: Kafka outputs of Q1 (`repo-windows`, `repos-to-enrich`) are at-least-once: a crash can send a row again. Q2 must tolerate a repeated `repo-windows` row; the enricher already skips repos it has.
 - 2026-12-06: Q1 reads at most 100k Kafka records per micro-batch (`streaming.maxRecordsPerBatch` in conf/application.conf, env `STARSTORM_MAX_RECORDS_PER_BATCH`) and uses 6 state partitions (in code: fixed in the checkpoint, so not a setting). Spark logs at WARN in the streaming jobs, our own classes at INFO: Spark's INFO lines filled several GB of container logs in one replay.
 - 2026-12-06: The last 3 windows of the replay (23:45–23:55) stay open when the replay ends, because no later event moves the watermark past them. In live mode the next hour closes them.
+- 2026-12-07: Embedding model pinned to Hugging Face commit `1110a243fdf4706b3f48f1d95db1a4f5529b4d41` (files checked by SHA-256). Texts are cut at 256 tokens (sentence-transformers' `max_seq_length`), not the 128 in `tokenizer.json`; the future Python API must do the same and read the hyperplanes from `lsh_config`.
+- 2026-12-07: A fetched repo with no README but a description is embedded from the description (`textSource = description`). A description-only repo that becomes `not_found` keeps its embedding. READMEs are embedded as is; cleaning them waits for the search accuracy runs.
+- 2026-12-07: READMEs over 15 MiB (UTF-8) are not stored or truncated: `RepoEnricher` throws `ReadmeTooLarge` before any write. At integration, the enricher treats such a repo as having no README (description embedded if present, otherwise no new embedding).
+- 2026-12-08: Baselines count attention with Q1's own code (`EventStream.clean`, `WindowCounts.repoWindows`) on a static Dataset read from the raw GH Archive files, so a baseline and the window Q2 compares it with follow the same rules. This is why `batch` depends on `streaming`.
+- 2026-12-08: The baseline stddev is the population one (÷ N, not N − 1): the windows are all windows of the 2 days, not a sample. Mean and variance come from exact Long sums; only the last division is in Double.
+- 2026-12-08: `windows` = hour files read × 12. A missing hour file is logged and left out of the baseline (unknown, not quiet); with no files at all the job stops.
+- 2026-12-08: The baselines job takes the processed day from its first argument, else `replay.date` (replay) or today in UTC (live), and reads the 2 days before it from `replay.dataDir`. A rerun deletes every baseline the run didn't write (older `computedAt`). Scheduling the nightly live run and fetching the last 2 days' files go with STA-12.
 - 2026-12-08: Q2 keeps one state per repo with an open alert (`flatMapGroupsWithState`, event-time timeout). A repo usually sends no row for a quiet window, so an alert is closed when the watermark passes the end of its 3rd quiet window (`lastSpikeEnd` + 15 min), or earlier by a quiet row that ends there. `end` = end of the last spiking window; the closing change carries the end of the 3rd quiet window as `windowEnd`.
 - 2026-12-08: Q2 watermark is 20 minutes on `windowEnd`: a row older than that (a window Q1 sends again after a crash) is dropped, and a window at or before the last one processed for the repo is skipped, so repeated `repo-windows` rows change nothing. Q2 reads Kafka without `maxOffsetsPerTrigger`, so one partition can't run ahead of another and push the watermark past rows not read yet.
 - 2026-12-08: Baselines are loaded once from MongoDB `baselines` when Q2 starts and broadcast; with no baselines the job stops and says to run the batch first. The fixed rule doesn't read them.
