@@ -22,7 +22,7 @@ Last updated: 2026-12-08 by Remaa
 | Setup: repo, branches, folders, documents | Omar | In progress |
 | A. Ingestion and platform (Kafka, docker-compose, producer, live mode, insights, accuracy tool, Bloom filter) | Omar | In progress: contracts, stack and replay producer (STA-7) done; next STA-11 accuracy tool |
 | B. Streaming counts (windows, HLL, CMS top 10, attention score) | Ahmed | In progress: Q1 window counts (STA-8) done; next STA-15 HyperLogLog, STA-16 top 10, STA-17 attention score |
-| C. Alerts (baselines, alert episodes, star-farm CMS, LLM explainer) | Remaa | In progress: baselines (STA-9) done; next STA-18 alert episodes |
+| C. Alerts (baselines, alert episodes, star-farm CMS, LLM explainer) | Remaa | In progress: baselines (STA-9, PR #7) and alert episodes (STA-18) done; next STA-20 LLM explainer |
 | D. Enrichment and similarity (enricher, embeddings, LSH, similar repos) | Reem | In progress: F12 core (embeddings, LSH, `repos` writes) done on `feature/F12-embedder-lsh`, not merged yet; next F6 GitHub client and `EnricherMain` (integration) |
 
 ## Done
@@ -80,6 +80,13 @@ Last updated: 2026-12-08 by Remaa
     - at 23:41 UTC on 7 Dec it used 5–6 Dec; with 5 Dec not downloaded it logged the 24 missing files and used 288 windows (3,773 repos); with all 48 files, 576 windows (6,928 repos)
     - at 00:05 UTC on 8 Dec it used 6–7 Dec; 2026-12-07-23 was not yet published, so it logged that one file and used 564 windows (6,456 repos)
     - every run: mean and stddev identical to the recount for every repo (largest difference 0); 20–60 s per run (2026 hour files are 3–4 MB, not ~100 MB)
+- 2026-12-08: STA-18 done (branch `feature/F4-alert-episodes`): Q2 in `modules/streaming/.../alerts` (`SpikeRule` with `BaselineRule` and `FixedThresholdRule`, chosen by `spike.rule`; `Episodes`, a `flatMapGroupsWithState` state machine per repo; `AlertsSink`; `AlertsJob`) and 16 munit tests (`sbt streaming/test`). `AlertsReplayCheck` (test scope) runs the real query over a whole day without Kafka.
+
+  Checked on 12 March, against an independent recount of the raw files with zcat/grep/gawk (no Spark, no project code):
+  - replay check: baseline rule 257 alerts on 191 repos (759 changes), fixed rule 90 alerts on 64 repos (350 changes). Every alert (start, end, peak, latest score, baseline, number of changes) is identical to the recount; no alert opened twice, changes in order, no overlapping alerts of one repo
+  - microsoft/typescript-go alerts 4 times under the baseline rule (01:00–02:05 peak 58, 02:20–02:45 peak 56, 03:05–03:10 peak 45, 06:20–06:25 peak 47; it needs ≥ 41 per window, 5 × 8.14) and 10 times under the fixed rule (00:00–11:00 peak 58 and 9 shorter ones). codecrafters-io/build-your-own-x never alerts: its highest window is 16, below both 24 (5 × 4.70) and the fixed 20
+  - full pipeline in Docker (producer at 50x → Q1 → Q2, spark-submit; Q2 killed with SIGKILL during hour 3 and restarted 49 s later): Q2 read Q1's 267,982 `repo-windows` rows and made 255 alerts (252 closed, 3 still active at the end, 757 `trend-alerts` messages). A gawk simulation of the episode rules on those same rows gives the identical 255 alerts and number of changes; no message was lost or sent twice across the restart (FR-016). (Fewer than the replay check's 257 because Q1's watermark drops late events and leaves the last 3 windows open.)
+  - MongoDB `alerts`: 255 documents, each equal to its alert's latest change, `durationMinutes` right in all; `repos-to-enrich` got exactly one `alert` request per opened alert (255). `category`, `reason` and `explainedAt` set on 5 active alerts (as the explainer would) were still there after Q2 updated and closed them
 
 ## Next
 
@@ -94,6 +101,8 @@ Last updated: 2026-12-08 by Remaa
 - [ ] Reem (integration): config (`starstorm.embed.modelDir`, LSH seed) in `conf/application.conf` and `StarStormConfig`
 - [ ] Reem (integration): Docker: mount `data/models/` read-only in the enricher container; check DJL's native library cache works for the `spark` user
 - [ ] Reem (integration): add "larger than 15 MiB" to the `readme` field in contracts.md and `Documents.scala`
+- [ ] Ahmed: two `WindowsStreamSpec` tests (US1 scenario 4, FR-016) take 31–44 s on Remaa's Windows laptop and fail on munit's 30 s timeout, also on `dev`. `AlertsStreamSpec` raises `munitTimeout` to 3 min for the same reason
+- [ ] Tell Ahmed (Q3) and Reem (enricher): Q2 now sends `repos-to-enrich` requests with reason `alert`, one per opened alert
 
 ## Decisions
 
@@ -126,6 +135,10 @@ Last updated: 2026-12-08 by Remaa
 - 2026-12-08: The baseline stddev is the population one (÷ N, not N − 1): the windows are all windows of the 2 days, not a sample. Mean and variance come from exact Long sums; only the last division is in Double.
 - 2026-12-08: `windows` = hour files read × 12. A missing hour file is logged and left out of the baseline (unknown, not quiet); with no files at all the job stops.
 - 2026-12-08: The baselines job takes the processed day from its first argument, else `replay.date` (replay) or today in UTC (live), and reads the 2 days before it from `replay.dataDir`. A rerun deletes every baseline the run didn't write (older `computedAt`). Scheduling the nightly live run and fetching the last 2 days' files go with STA-12.
+- 2026-12-08: Q2 keeps one state per repo with an open alert (`flatMapGroupsWithState`, event-time timeout). A repo usually sends no row for a quiet window, so an alert is closed when the watermark passes the end of its 3rd quiet window (`lastSpikeEnd` + 15 min), or earlier by a quiet row that ends there. `end` = end of the last spiking window; the closing change carries the end of the 3rd quiet window as `windowEnd`.
+- 2026-12-08: Q2 watermark is 20 minutes on `windowEnd`: a row older than that (a window Q1 sends again after a crash) is dropped, and a window at or before the last one processed for the repo is skipped, so repeated `repo-windows` rows change nothing. Q2 reads Kafka without `maxOffsetsPerTrigger`, so one partition can't run ahead of another and push the watermark past rows not read yet.
+- 2026-12-08: Baselines are loaded once from MongoDB `baselines` when Q2 starts and broadcast; with no baselines the job stops and says to run the batch first. The fixed rule doesn't read them.
+- 2026-12-08: `alerts` is written with `$set` (MongoDB connector operationType `update`, upsert), the latest change per alert per batch, so the explainer's `category`, `reason` and `explainedAt` survive Q2's updates. Q2 also sends each opened alert to `repos-to-enrich` with reason `alert`. `trend-alerts` and `repos-to-enrich` are at-least-once, like Q1's outputs.
 
 ## Open questions
 
