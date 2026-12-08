@@ -1,6 +1,6 @@
 # Progress
 
-Last updated: 2026-12-07 by Reem
+Last updated: 2026-12-08 by Remaa
 
 **Current phase: Build.** Contracts (STA-5) and the stack (STA-6) are ready, so feature tickets can start. GitHub housekeeping (default branch, CODEOWNERS) is still open.
 
@@ -22,7 +22,7 @@ Last updated: 2026-12-07 by Reem
 | Setup: repo, branches, folders, documents | Omar | In progress |
 | A. Ingestion and platform (Kafka, docker-compose, producer, live mode, insights, accuracy tool, Bloom filter) | Omar | In progress: contracts, stack and replay producer (STA-7) done; next STA-11 accuracy tool |
 | B. Streaming counts (windows, HLL, CMS top 10, attention score) | Ahmed | In progress: Q1 window counts (STA-8) done; next STA-15 HyperLogLog, STA-16 top 10, STA-17 attention score |
-| C. Alerts (baselines, alert episodes, star-farm CMS, LLM explainer) | Remaa | Not started |
+| C. Alerts (baselines, alert episodes, star-farm CMS, LLM explainer) | Remaa | In progress: baselines (STA-9) done; next STA-18 alert episodes |
 | D. Enrichment and similarity (enricher, embeddings, LSH, similar repos) | Reem | In progress: F12 core (embeddings, LSH, `repos` writes) done on `feature/F12-embedder-lsh`, not merged yet; next F6 GitHub client and `EnricherMain` (integration) |
 
 ## Done
@@ -66,6 +66,20 @@ Last updated: 2026-12-07 by Reem
   - `sbt enricher/test`: 80 passed, 0 failed, 0 skipped (with the real model and a MongoDB; without MongoDB its 26 tests are skipped)
   - Scala vectors match Python sentence-transformers on 4 texts (short, over 256 tokens, emoji/Unicode, one word): cosine 1.000000000, max difference 2.4e-7
   - 200 description-only writes racing Q1-style upserts were all stored, with Q1's fields kept
+- 2026-12-08: STA-9 done (branch `feature/F7-baselines`): the baselines batch job in `modules/batch/.../baselines` (`BaselinesJob`, `BaselineDays`, `GhArchive` for reading raw hour files with Spark, `Baselines`) and 9 munit tests (`sbt batch/test`). `build.sbt`: `batch` now depends on `streaming` and has munit (Omar to review in the PR).
+
+  Checked on 10–11 March (48 files, host, local MongoDB, `sbt "batch/runMain starstorm.batch.baselines.BaselinesJob"`):
+  - 227,764 repos got a baseline, all with `windows` 576 and `days` 10–11 March; the job took 95–120 s
+  - an independent recount of the raw files with zcat/grep/gawk (no Spark, no project code) gave the same 227,764 repos and identical mean and stddev for every one (largest difference 0)
+  - spot check (FR-006): codecrafters-io/build-your-own-x mean 4.70 ± 2.83 per window (attention in 563 of 576 windows); public-apis/public-apis 2.47 ± 1.80; highest is mannaandpoem/OpenManus 21.41 ± 13.77. Repos with no non-bot star or fork in the 2 days have no document
+  - a rerun replaced every document and deleted only a planted document from an "earlier run"
+
+  Checked in Docker (`sbt assembly`, `docker compose --profile batch run --rm batch-baselines`, spark-submit in the Spark 3.5.5 image), each run compared with the independent recount:
+  - replay mode: the same 227,764 baselines, identical to the host run and the recount; it deleted exactly the 5,735 documents of the earlier live run that it didn't replace
+  - live mode (`-e STARSTORM_SOURCE=live`, 2026 files from `scripts/download-data.sh`), processed day = today in UTC:
+    - at 23:41 UTC on 7 Dec it used 5–6 Dec; with 5 Dec not downloaded it logged the 24 missing files and used 288 windows (3,773 repos); with all 48 files, 576 windows (6,928 repos)
+    - at 00:05 UTC on 8 Dec it used 6–7 Dec; 2026-12-07-23 was not yet published, so it logged that one file and used 564 windows (6,456 repos)
+    - every run: mean and stddev identical to the recount for every repo (largest difference 0); 20–60 s per run (2026 hour files are 3–4 MB, not ~100 MB)
 
 ## Next
 
@@ -108,6 +122,10 @@ Last updated: 2026-12-07 by Reem
 - 2026-12-07: Embedding model pinned to Hugging Face commit `1110a243fdf4706b3f48f1d95db1a4f5529b4d41` (files checked by SHA-256). Texts are cut at 256 tokens (sentence-transformers' `max_seq_length`), not the 128 in `tokenizer.json`; the future Python API must do the same and read the hyperplanes from `lsh_config`.
 - 2026-12-07: A fetched repo with no README but a description is embedded from the description (`textSource = description`). A description-only repo that becomes `not_found` keeps its embedding. READMEs are embedded as is; cleaning them waits for the search accuracy runs.
 - 2026-12-07: READMEs over 15 MiB (UTF-8) are not stored or truncated: `RepoEnricher` throws `ReadmeTooLarge` before any write. At integration, the enricher treats such a repo as having no README (description embedded if present, otherwise no new embedding).
+- 2026-12-08: Baselines count attention with Q1's own code (`EventStream.clean`, `WindowCounts.repoWindows`) on a static Dataset read from the raw GH Archive files, so a baseline and the window Q2 compares it with follow the same rules. This is why `batch` depends on `streaming`.
+- 2026-12-08: The baseline stddev is the population one (÷ N, not N − 1): the windows are all windows of the 2 days, not a sample. Mean and variance come from exact Long sums; only the last division is in Double.
+- 2026-12-08: `windows` = hour files read × 12. A missing hour file is logged and left out of the baseline (unknown, not quiet); with no files at all the job stops.
+- 2026-12-08: The baselines job takes the processed day from its first argument, else `replay.date` (replay) or today in UTC (live), and reads the 2 days before it from `replay.dataDir`. A rerun deletes every baseline the run didn't write (older `computedAt`). Scheduling the nightly live run and fetching the last 2 days' files go with STA-12.
 
 ## Open questions
 

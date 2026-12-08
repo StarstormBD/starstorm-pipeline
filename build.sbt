@@ -109,10 +109,11 @@ lazy val streaming = (project in file("modules/streaming"))
   .dependsOn(common)
   .settings(name := "streaming", assemblySettings, runSettings, sparkSettings, libraryDependencies += munit)
 
-// Baselines (Remaa), insights and accuracy runs (Omar).
+// Baselines (Remaa), insights and accuracy runs (Omar). Depends on streaming so batch reuses Q1's
+// cleaning and window counts on files (spark.read instead of spark.readStream, ERD §6.2).
 lazy val batch = (project in file("modules/batch"))
-  .dependsOn(common)
-  .settings(name := "batch", assemblySettings, runSettings, sparkSettings)
+  .dependsOn(common, streaming)
+  .settings(name := "batch", assemblySettings, runSettings, sparkSettings, libraryDependencies += munit)
 
 // Embeddings (F12): all-MiniLM-L6-v2 as ONNX, run by DJL. The onnxruntime-engine and tokenizers jars
 // bundle their native libraries (Linux x86_64/aarch64, macOS aarch64), so nothing is downloaded at runtime.
