@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><style>
+html,body{margin:0;background:#fff}
+svg{display:block}
+text{font-family:Helvetica,Arial,"Liberation Sans",sans-serif;fill:#1f1f1f}
+.h{font-size:19px;font-weight:700;fill:#555;letter-spacing:.06em}
+.t{font-size:23px;font-weight:700}
+.s{font-size:17px;fill:#333}
+.l{font-size:15px;fill:#555}
+.src{fill:#f2f2f2;stroke:#666;stroke-width:2}
+.pur{fill:#f3e6fb;stroke:#8a4fc8;stroke-width:2}
+.kaf{fill:#fff4e5;stroke:#d08a1f;stroke-width:2}
+.kafn{fill:#ffe6c4;stroke:#c25e00;stroke-width:3}
+.spk{fill:#e8effc;stroke:#2f63d6;stroke-width:2}
+.mg{fill:#e6f4ea;stroke:#2e8b47;stroke-width:2.5}
+.grp{fill:none;stroke:#999;stroke-width:2;stroke-dasharray:9 7}
+.a{fill:none;stroke:#444;stroke-width:2.4}
+.n{fill:none;stroke:#c25e00;stroke-width:3}
+.nl{font-size:15px;fill:#c25e00;font-weight:700}
+</style></head><body>
+<svg width="2000" height="1000" viewBox="0 0 2000 1000" xmlns="http://www.w3.org/2000/svg">
+<defs>
+<marker id="m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#444"/></marker>
+<marker id="mn" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#c25e00"/></marker>
+</defs>
+<text class="h" x="25" y="50">SOURCES</text>
+<text class="h" x="588" y="50">KAFKA</text>
+<text class="h" x="912" y="50">SPARK STRUCTURED STREAMING</text>
+<text class="h" x="1425" y="50">MONGODB</text>
+<text class="h" x="1750" y="50">SERVING</text>
+
+<!-- sources -->
+<rect class="src" x="25" y="140" width="250" height="98" rx="10"/>
+<text class="t" x="150" y="182" text-anchor="middle">GH Archive live</text><text class="s" x="150" y="210" text-anchor="middle">source of truth · hourly</text>
+<rect class="src" x="25" y="300" width="250" height="98" rx="10" stroke-dasharray="8 6"/>
+<text class="t" x="150" y="342" text-anchor="middle">Test replay</text><text class="s" x="150" y="370" text-anchor="middle">12 Mar 2025 · 1x–50x</text>
+<rect class="pur" x="325" y="190" width="212" height="108" rx="10"/>
+<text class="t" x="431" y="238" text-anchor="middle">Producer</text><text class="s" x="431" y="266" text-anchor="middle">source = replay | live</text>
+<path class="a" d="M275 189H300V228H322" marker-end="url(#m)"/>
+<path class="a" d="M275 349H300V262H322" marker-end="url(#m)"/>
+<path class="a" d="M537 243H602" marker-end="url(#m)"/>
+
+<!-- kafka -->
+<rect class="grp" x="580" y="75" width="290" height="675" rx="14"/>
+<rect class="kafn" x="605" y="110" width="240" height="66" rx="10"/>
+<text class="t" x="725" y="139" text-anchor="middle">repo-windows</text><text class="s" x="725" y="163" text-anchor="middle">final window counts</text>
+<rect class="kaf" x="605" y="210" width="240" height="66" rx="10"/>
+<text class="t" x="725" y="239" text-anchor="middle">github-events</text><text class="s" x="725" y="263" text-anchor="middle">key = repo · 6 partitions</text>
+<rect class="kaf" x="605" y="330" width="240" height="66" rx="10"/>
+<text class="t" x="725" y="371" text-anchor="middle">trend-alerts</text>
+<rect class="kaf" x="605" y="450" width="240" height="66" rx="10"/>
+<text class="t" x="725" y="479" text-anchor="middle">repos-to-enrich</text><text class="s" x="725" y="503" text-anchor="middle">key = repo</text>
+
+<!-- spark -->
+<rect class="grp" x="905" y="75" width="450" height="425" rx="14"/>
+<rect class="spk" x="940" y="95" width="390" height="104" rx="10"/>
+<text class="t" x="1135" y="130" text-anchor="middle">Q1 · 5-min window counts</text>
+<text class="s" x="1135" y="157" text-anchor="middle">watermark 10 min · bots + duplicates dropped</text>
+<text class="s" x="1135" y="182" text-anchor="middle">HyperLogLog + Count-Min top-10</text>
+<rect class="spk" x="940" y="217" width="390" height="108" rx="10"/>
+<text class="t" x="1135" y="252" text-anchor="middle">Q2 · spike alerts</text>
+<text class="s" x="1135" y="279" text-anchor="middle">final windows vs repo baseline (≥ 5x)</text>
+<text class="s" x="1135" y="304" text-anchor="middle">+ suspicious-stars check</text>
+<rect class="spk" x="940" y="343" width="390" height="102" rx="10"/>
+<text class="t" x="1135" y="378" text-anchor="middle">Q3 · attention score</text>
+<text class="s" x="1135" y="405" text-anchor="middle">1-h window sliding every 5 min</text>
+<text class="s" x="1135" y="430" text-anchor="middle">stars + 2 × forks</text>
+
+<!-- kafka <-> spark -->
+<path class="a" d="M845 243H902" marker-end="url(#m)"/>
+<path class="n" d="M940 143H848" marker-end="url(#mn)"/>
+<path class="n" d="M845 162H922V255H937" marker-end="url(#mn)"/>
+<path class="a" d="M940 300H872V363H848" marker-end="url(#m)"/>
+<!-- repos-to-enrich writers -->
+<path class="n" d="M1330 183H1343V470"/>
+<path class="n" d="M940 315H900V470"/>
+<path class="n" d="M1000 445V470"/>
+<path class="n" d="M1343 470H848" marker-end="url(#mn)"/>
+<text class="nl" x="1338" y="490" text-anchor="end">Q1: new repos</text>
+<text class="nl" x="1008" y="490">Q3: attention</text>
+<text class="nl" x="894" y="425" text-anchor="end">Q2:</text><text class="nl" x="894" y="443" text-anchor="end">alert</text>
+
+<!-- workers -->
+<rect class="pur" x="920" y="525" width="435" height="80" rx="10"/>
+<text class="t" x="1137" y="558" text-anchor="middle">README enricher</text><text class="s" x="1137" y="586" text-anchor="middle">GitHub API · embeds README · Bloom filter</text>
+<rect class="pur" x="920" y="635" width="435" height="80" rx="10"/>
+<text class="t" x="1137" y="668" text-anchor="middle">LLM explainer</text><text class="s" x="1137" y="696" text-anchor="middle">category + one-line reason</text>
+<path class="a" d="M845 500H880V565H917" marker-end="url(#m)"/>
+<path class="a" d="M605 363H592V675H917" marker-end="url(#m)"/>
+
+<!-- batch -->
+<text class="h" x="920" y="783">SPARK SQL BATCH</text>
+<rect class="src" x="25" y="808" width="250" height="98" rx="10"/>
+<text class="t" x="150" y="850" text-anchor="middle">GH Archive files</text><text class="s" x="150" y="878" text-anchor="middle">2 previous days</text>
+<rect class="spk" x="920" y="806" width="435" height="104" rx="10"/>
+<text class="t" x="1137" y="840" text-anchor="middle">Baselines + insights</text>
+<text class="s" x="1137" y="866" text-anchor="middle">normal rate per repo · peak hours</text>
+<text class="s" x="1137" y="891" text-anchor="middle">trend duration · accuracy runs</text>
+<path class="a" d="M275 857H917" marker-end="url(#m)"/>
+
+<!-- mongo -->
+<rect class="mg" x="1420" y="75" width="285" height="855" rx="12"/>
+<g text-anchor="middle">
+<text class="t" x="1562" y="130">windows</text><text class="s" x="1562" y="155">users, top-10</text>
+<text class="t" x="1562" y="200">repo_windows</text><text class="s" x="1562" y="225">per repo per window</text>
+<text class="t" x="1562" y="290">alerts</text><text class="s" x="1562" y="315">episodes, reason, badge</text>
+<text class="t" x="1562" y="400">repos</text><text class="s" x="1562" y="425">one doc per repo,</text><text class="s" x="1562" y="448">README + embedding</text>
+<text class="t" x="1562" y="560">baselines</text>
+<text class="t" x="1562" y="660">eval_runs</text><text class="s" x="1562" y="685">approx vs exact</text>
+<text class="t" x="1562" y="760">insights</text>
+<text class="s" x="1562" y="850">also: status, lsh_config</text>
+</g>
+<path class="a" d="M1355 145H1417" marker-end="url(#m)"/>
+<path class="a" d="M1355 285H1417" marker-end="url(#m)"/>
+<path class="a" d="M1355 565H1417" marker-end="url(#m)"/>
+<path class="a" d="M1355 675H1417" marker-end="url(#m)"/>
+<path class="a" d="M1355 845H1417" marker-end="url(#m)"/>
+<path class="a" d="M1420 880H1358" marker-end="url(#m)"/>
+
+<!-- serving -->
+<rect class="pur" x="1750" y="190" width="230" height="250" rx="10"/>
+<g text-anchor="middle">
+<text class="t" x="1865" y="236">api</text><text class="s" x="1865" y="265">FastAPI</text>
+<text class="s" x="1865" y="312">REST, read-only</text><text class="s" x="1865" y="344">/search (LSH + cosine)</text><text class="s" x="1865" y="376">live alerts (SSE)</text>
+</g>
+<path class="a" d="M1705 312H1747" marker-end="url(#m)"/>
+<rect class="src" x="1750" y="525" width="230" height="250" rx="10"/>
+<g text-anchor="middle">
+<text class="t" x="1865" y="572">web</text><text class="s" x="1865" y="601">React + Recharts</text>
+<text class="s" x="1865" y="650">Rising now · Alerts</text><text class="s" x="1865" y="682">Repo · Insights</text><text class="s" x="1865" y="714">Accuracy · Search</text>
+</g>
+<path class="a" d="M1865 440V522" marker-end="url(#m)"/>
+
+<!-- legend -->
+<path class="n" d="M25 965H70" marker-end="url(#mn)"/>
+<text class="l" x="80" y="970">changed since v0.2 figure: repo-windows topic (Q1 → Q2, agreed 1 Dec) and the three writers of repos-to-enrich (Q1 new repos with a description, Q2 alerted repos, Q3 attention ≥ 10)</text>
+</svg>
+</body></html>

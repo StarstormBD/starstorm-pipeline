@@ -78,7 +78,7 @@ This memo is the single agreed description of what StarStorm does and how we bui
 
 - **R4 (F4).** Streaming MUST open an alert when a repo spikes (§3), keep one alert per spike episode updated in place (latest score, peak score, duration so far), and close it after 3 consecutive non-spiking windows. Alerts go to trend-alerts and alerts. The rule MUST sit behind a SpikeRule interface, so the baseline rule can be swapped for a fixed threshold through config (§6.4). Thresholds and the closing count are settings, tuned on 10–11 March.
 
-- **R5 (F5).** Streaming MUST compute each repo's attention score over a 1-hour window sliding every 5 minutes and publish repos scoring 10 or more, or alerted, to repos-to-enrich. In our sample hour that is about 104 repos.
+- **R5 (F5).** Streaming MUST compute each repo's attention score over a 1-hour window sliding every 5 minutes and publish repos scoring 10 or more to repos-to-enrich (Q3; about 104 repos in our sample hour). Q2 publishes newly alerted repos there, and Q1 publishes new repos whose creation event has a description.
 
 - **R6 (F6).** The enricher MUST fetch each repo once (Bloom filter, then repos.readme_status), respect the GitHub rate limit, and record repos that no longer exist as not_found.
 
@@ -172,7 +172,7 @@ This memo is the single agreed description of what StarStorm does and how we bui
 
 - **Q1 window counts** reads github-events, filters bots and duplicates, and writes per-repo counts to repo_windows and, per window, distinct users and the approximate and exact top-10 to windows. It also forwards new-repo creation events that carry a description to repos-to-enrich, marked description-only.
 
-- **Q2 spike alerts** checks each window against the spike rule, opens, updates or closes alert episodes, adds the suspicious-stars check, and publishes changes to trend-alerts.
+- **Q2 spike alerts** checks each window against the spike rule, opens, updates or closes alert episodes, adds the suspicious-stars check, and publishes changes to trend-alerts. It reads final per-repo window counts from the repo-windows topic and sends each newly alerted repo to repos-to-enrich.
 
 - **Q3 attention score** publishes repos worth enriching to repos-to-enrich.
 
@@ -182,9 +182,9 @@ This memo is the single agreed description of what StarStorm does and how we bui
 
 **Failure paths.** Spark restarts from its checkpoint. If the enricher or LLM stops, Kafka keeps their queue and alerts still appear, without a reason until they catch up. A deleted repo is stored as not_found.
 
-![StarStorm pipeline](images/pipeline.png)
+![StarStorm pipeline](images/pipeline_v0.3.png)
 
-**Figure 1.** StarStorm pipeline. Every box is its own container; the services talk only through Kafka and MongoDB. Dashed source = test replay.
+**Figure 1.** StarStorm pipeline. Every box is its own container; the services talk only through Kafka and MongoDB. Dashed source = test replay. Orange: the repo-windows topic (Q1 to Q2) and the three writers of repos-to-enrich (Q1 new repos, Q2 alerts, Q3 attention).
 
 ### 6.2 Streaming vs batch
 
