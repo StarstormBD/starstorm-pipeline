@@ -64,6 +64,13 @@ Last updated: 2026-12-08 by Remaa
   - spot check (FR-006): codecrafters-io/build-your-own-x mean 4.70 ± 2.83 per window (attention in 563 of 576 windows); public-apis/public-apis 2.47 ± 1.80; highest is mannaandpoem/OpenManus 21.41 ± 13.77. Repos with no non-bot star or fork in the 2 days have no document
   - a rerun replaced every document and deleted only a planted document from an "earlier run"
 
+  Checked in Docker (`sbt assembly`, `docker compose --profile batch run --rm batch-baselines`, spark-submit in the Spark 3.5.5 image), each run compared with the independent recount:
+  - replay mode: the same 227,764 baselines, identical to the host run and the recount; it deleted exactly the 5,735 documents of the earlier live run that it didn't replace
+  - live mode (`-e STARSTORM_SOURCE=live`, 2026 files from `scripts/download-data.sh`), processed day = today in UTC:
+    - at 23:41 UTC on 7 Dec it used 5–6 Dec; with 5 Dec not downloaded it logged the 24 missing files and used 288 windows (3,773 repos); with all 48 files, 576 windows (6,928 repos)
+    - at 00:05 UTC on 8 Dec it used 6–7 Dec; 2026-12-07-23 was not yet published, so it logged that one file and used 564 windows (6,456 repos)
+    - every run: mean and stddev identical to the recount for every repo (largest difference 0); 20–60 s per run (2026 hour files are 3–4 MB, not ~100 MB)
+
 ## Next
 
 - [ ] Ahmed, Remaa and Reem read [`documents/contracts.md`](documents/contracts.md) (their "For review" points) and reply on STA-5; any change → follow-up ticket
@@ -102,7 +109,5 @@ Last updated: 2026-12-08 by Remaa
 - 2026-12-08: The baselines job takes the processed day from its first argument, else `replay.date` (replay) or today in UTC (live), and reads the 2 days before it from `replay.dataDir`. A rerun deletes every baseline the run didn't write (older `computedAt`). Scheduling the nightly live run and fetching the last 2 days' files go with STA-12.
 
 ## Open questions
-
-- microsoft/typescript-go launched on 11 March, so its baseline is high (mean 8.14, stddev 17.78 per window). Under the baseline rule it alerts on 12 March only in windows with attention ≥ 41 (5 × 8.14). STA-18 expects it to alert; check this on the replay before tuning the thresholds. Remaa.
 
 - LSH scaling test (STA-13): only about 2,756 new repos per hour carry a description in 2025-03-12-15, not ~10k as ERD §7 assumes. The 20k and 100k points need more replayed hours than planned (a full day gives about 66k), or other hours. Reem to decide. Measured on 12 March: 49,990 new repos with a description in the whole day, after dropping bots and duplicates (STA-8).
