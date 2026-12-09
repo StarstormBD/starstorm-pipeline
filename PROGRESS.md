@@ -1,6 +1,6 @@
 # Progress
 
-Last updated: 2026-12-08 by Omar
+Last updated: 2026-12-09 by Ahmed
 
 **Current phase: Build.** Contracts (STA-5) and the stack (STA-6) are ready, so feature tickets can start. GitHub housekeeping (default branch, CODEOWNERS) is still open.
 
@@ -21,7 +21,7 @@ Last updated: 2026-12-08 by Omar
 |---|---|---|
 | Setup: repo, branches, folders, documents | Omar | In progress |
 | A. Ingestion and platform (Kafka, docker-compose, producer, live mode, insights, accuracy tool, Bloom filter) | Omar | In progress: contracts, stack, replay producer (STA-7) and the accuracy tool's runner (STA-11) done; STA-11 is complete when each structure's experiment is in; next STA-22 Bloom filter |
-| B. Streaming counts (windows, HLL, CMS top 10, attention score) | Ahmed | In progress: Q1 window counts (STA-8) done; next STA-15 HyperLogLog, STA-16 top 10, STA-17 attention score |
+| B. Streaming counts (windows, HLL, CMS top 10, attention score) | Ahmed | Q1 window counts (STA-8), Q3 attention score (STA-17), HyperLogLog distinct users (STA-15) and Count-Min top 10 (STA-16) done |
 | C. Alerts (baselines, alert episodes, star-farm CMS, LLM explainer) | Remaa | In progress: baselines (STA-9, PR #7) and alert episodes (STA-18, PR #8) done; star-farm CMS and suspicious badge (STA-19) in review; next STA-20 LLM explainer |
 | D. Enrichment and similarity (enricher, embeddings, LSH, similar repos) | Reem | In progress: F12 core (embeddings, LSH, `repos` writes) done on `feature/F12-embedder-lsh`, not merged yet; next F6 GitHub client and `EnricherMain` (integration) |
 
@@ -99,6 +99,37 @@ Last updated: 2026-12-08 by Omar
   - with no experiment registered, the service starts, prints that there is nothing to run and exits with code 0
   - with `ExampleExperiment` (test jar mounted and added with `--jars`, scratch database): exit 0 in 2 min 5 s; the same 4,644,147 events (loaded in 80 s; they fit in the 434 MiB of storage memory, nothing evicted); the same 3 documents as on the host, with identical errors; stored types as in contracts.md (memory and time as Int64, `runAt` a date). `EvalCharts` on the host, reading the Docker MongoDB, gave the same table rows apart from the times
   - times depend on the machine: rsd 1% took 1,907 ms against 1,611 ms for exact on the host, but 2,380 ms against 3,230 ms in Docker. The report should give times from one environment and say which
+- 2026-12-09: STA-17 done (branch `feature/sta-17-attention-queue`): Q3 in `modules/streaming/.../attention` (`AttentionJob`, `AttentionScores`): each repo's attention (stars + 2 × forks, distinct non-bot users) over a 1-hour window sliding every 5 minutes, with Q1's cleaning and watermark. Repos with attention ≥ `attention.enrichThreshold` (10) go to `repos-to-enrich` with reason `attention` and `at` = window end. Own checkpoint `q3-attention`. Q1's Kafka writer is now shared as `WindowsJob.startEnrichRequests`, and its distinct-user count as `WindowCounts.distinctUsers`. 5 munit tests (`AttentionScoresSpec`), one of them a stop and restart from the checkpoint.
+
+  Checked on the full 12 March day in Docker (Q3 reading the 6.0M events already on `github-events`, fresh checkpoint), against an exact Spark recount of the 24 raw files:
+  - 22,841 `attention` requests, identical to the recount, no duplicates
+  - 679 distinct repos in the day, 100 in 15:00–16:00 (STA-17 estimated about 104)
+  - the 392 (repo, window) pairs ending after 23:45 stay open, like Q1's last windows
+- 2026-12-09: STA-15 done (branch `feature/sta-15-hll-distinct-users`): Q1's third query, `q1-window-users` (`WindowCounts.windowUsers`): distinct non-bot users per 5-minute window across all repos, HyperLogLog++ (`approx_count_distinct`, rsd = `streaming.distinctUsersRsd`, 0.02) and exact, into `windows.distinctUsersApprox` and `distinctUsersExact`. `HllExperiment` in `batch/eval`, added to `Experiments.All`. 3 munit tests (`WindowStatsSpec`).
+
+  Checked on the full 12 March day in Docker against an exact Spark recount of the 24 raw files: 285 windows, the exact distinct users identical in all 285. Accuracy runs (`EvalRunner hll`, in `eval_runs`; memory per window, time = median of 3):
+
+  | rsd | error | approx memory | exact memory | approx / exact time |
+  |---|---|---|---|---|
+  | 0.01 | mean 0.48%, p95 1.14%, max 1.60%; all windows within 2% | 12.8 KB | 777 KB | 1,178 / 1,232 ms |
+  | 0.02 (Q1) | mean 1.16%, p95 2.89%, max 4.43%; 82% of windows within 2% | 3.2 KB | 777 KB | 546 / 1,232 ms |
+  | 0.05 | mean 3.70%, p95 9.11%, max 17.6% | 416 B | 777 KB | 348 / 1,232 ms |
+
+  For the report: rsd 0.02 meets the team's target (mean ≤ 2%, p95 ≤ 4%) with a 3.2 KB sketch per window, 240 times smaller than the set of logins an exact count holds (777 KB in the busiest window). 0.01 is 4 times larger for an error we don't need; 0.05 misses the target (p95 9%).
+- 2026-12-09: STA-16 done (branch `feature/sta-16-cms-top10`): `WindowsSink` adds each window's `top10Exact` and `top10Approx` to `windows`. `Top10` feeds each repo's attention into a Count-Min Sketch (ε = `streaming.top10Epsilon` 0.001, δ = `streaming.top10Delta` 0.01: width 2,719, depth 5) and keeps a 10-entry heap. Fewer than 10 active repos: only those; no stars or forks: both lists empty. `CmsTop10Experiment` in `batch/eval`, added to `Experiments.All`. 9 munit tests (`Top10Spec`, one more in `WindowStatsSpec`).
+
+  Checked on the full 12 March day in Docker against an exact Spark recount of the 24 raw files:
+  - exact top 10 identical in all 285 windows (2,850 entries); the Count-Min top 10 equal to the exact one in every window (SC-002: 9 of 10)
+  - Q1 caught up the whole day in about 5 minutes; each micro-batch's writes took 2.0 s on average, 9.6 s at most (US1 scenario 1: 30 s)
+  - accuracy runs (`EvalRunner cms_top10`, in `eval_runs`; memory per window, time = median of 3):
+
+    | width (depth 5) | top-10 overlap | approx memory | exact memory | approx / exact time |
+    |---|---|---|---|---|
+    | 500 | 9.51 / 10 on average, min 7; 92% of windows ≥ 9 | 20.8 KB | 113 KB | 5,430 / 6,452 ms |
+    | 2,719 (Q1) | 10 / 10 in every window | 107.5 KB | 113 KB | 5,605 / 6,452 ms |
+    | 5,000 | 10 / 10 in every window | 196.6 KB | 113 KB | 5,413 / 6,452 ms |
+
+  For the report: with ε = 0.001 and δ = 0.01 (width 2,719, depth 5) the approximate top 10 equals the exact one in all 288 windows. A 5-minute window has only about 1,000 repos with stars or forks, so the exact counters (113 KB) are no bigger than this sketch (108 KB); width 500 (21 KB) already meets SC-002 (9.51 on average) but drops to 7 in some windows. We keep ε = 0.001: the sketch's size doesn't grow with the number of repos, so a busier day or a longer window costs no more memory, while the exact counters grow with every repo.
 
 - 2026-12-09: STA-19 done (branch `feature/F11-star-farm-cms`): the star-farm Count-Min Sketch and the suspicious badge in Q2 (`streaming/.../alerts/StarFarm.scala`, `Episodes`, `AlertsSink`, `AlertsJob` also reading `github-events`), `alerts.starFarmShare` filled, the `cms_star_farm` experiment (`batch/eval/StarFarmExperiment.scala`, in `Experiments.All`), 8 new Q2 tests (US4 scenarios 1 and 2, the hour, repeats, state and pruning, a stream test) and 4 for the experiment. All 25 alerts tests pass, and all eval tests.
 
@@ -122,9 +153,10 @@ Last updated: 2026-12-08 by Omar
 - [ ] Reem (integration): config (`starstorm.embed.modelDir`, LSH seed) in `conf/application.conf` and `StarStormConfig`
 - [ ] Reem (integration): Docker: mount `data/models/` read-only in the enricher container; check DJL's native library cache works for the `spark` user
 - [ ] Reem (integration): add "larger than 15 MiB" to the `readme` field in contracts.md and `Documents.scala`
-- [ ] Ahmed: two `WindowsStreamSpec` tests (US1 scenario 4, FR-016) take 31–44 s on Remaa's Windows laptop and fail on munit's 30 s timeout, also on `dev`. `AlertsStreamSpec` raises `munitTimeout` to 3 min for the same reason
+- [x] Ahmed: two `WindowsStreamSpec` tests (US1 scenario 4, FR-016) take 31–44 s on Remaa's Windows laptop and fail on munit's 30 s timeout, also on `dev`. Fixed with STA-17: `SparkSuite` raises `munitTimeout` to 3 min for every Spark suite in `streaming`
+- [ ] Omar: review the shared files changed for STA-15 and STA-16 (`streaming.distinctUsersRsd`, `streaming.top10Epsilon`, `streaming.top10Delta` in `conf/application.conf`, `StreamingConfig`, `ConfigLoader`, contracts.md) and `HllExperiment` and `CmsTop10Experiment` in `batch/eval`
 - [ ] Tell Ahmed (Q3) and Reem (enricher): Q2 now sends `repos-to-enrich` requests with reason `alert`, one per opened alert
-- [ ] Each structure owner (STA-11, F8): write one `Experiment` in `modules/batch/.../eval/` with 3+ settings and add it to `Experiments.All`, in your own PR. Copy `ExampleExperiment` (tests). Ahmed: `hll` (STA-15) and `cms_top10` (STA-16); Remaa: `cms_star_farm` (STA-19); Omar: `bloom` (STA-22); Reem: `lsh` (STA-13). Try yours alone with `sbt "batch/runMain starstorm.batch.eval.EvalRunner <structure> --repeats=1"`
+- [ ] Each structure owner (STA-11, F8): write one `Experiment` in `modules/batch/.../eval/` with 3+ settings and add it to `Experiments.All`, in your own PR. Copy `ExampleExperiment` (tests). Ahmed: `hll` (STA-15) and `cms_top10` (STA-16), both done; Remaa: `cms_star_farm` (STA-19); Omar: `bloom` (STA-22); Reem: `lsh` (STA-13). Try yours alone with `sbt "batch/runMain starstorm.batch.eval.EvalRunner <structure> --repeats=1"`
 - [ ] Omar, after the 12 March replay with all experiments in: `docker compose --profile batch run --rm batch-eval`, then `sbt "batch/runMain starstorm.batch.eval.EvalCharts"`; check US5 scenario 1 (3+ settings per structure) and put the charts in the report
 
 ## Decisions
@@ -169,6 +201,13 @@ Last updated: 2026-12-08 by Omar
 - 2026-12-08: Time = median of 3 runs per side (`--repeats`), after a GC, with the day's events already read and cached (4.6M cleaned events, 55 s, counted in no side). Memory is whatever the experiment measures (`Memory.estimate` = Spark's `SizeEstimator`, or a formula) and is worked out after the clock stops, so measuring it never counts as time.
 - 2026-12-08: Experiments read `EvalContext.events`: the processed day's events (`--date`, default `replay.date`) from the raw GH Archive files, filtered to that day and cleaned with Q1's own `EventStream.clean`. Read from the files, not from Kafka or MongoDB, so a rerun needs no replay.
 - 2026-12-08: Charts: `EvalCharts` reads `eval_runs` and writes one SVG per structure (error against memory on a log scale, the exact answer as a grey point) and `accuracy.md` (every run as a table) into `data/accuracy/` (gitignored; `--out` to change). Plain JVM, no Spark, no new library.
+- 2026-12-09: Q3 drops every event that isn't a star or fork before cleaning, so its duplicate check keeps less state. Its watermark therefore moves only with stars and forks, which arrive every few seconds. A repo is requested once per 1-hour window it reaches 10 in, so up to 12 times an hour while it stays busy; the enricher fetches it once. Alerted repos come from Q2 (reason `alert`), not Q3.
+- 2026-12-09: Q3 uses the existing settings `attention.windowMinutes`, `attention.slideMinutes` and `attention.enrichThreshold`. STA-17 calls the threshold `starstorm.enrich.min`; it is the same value, 10.
+- 2026-12-09: Spark tests in `streaming` get a 3-minute munit timeout (`SparkSuite`), since the streaming ones take 31–44 s on Windows.
+- 2026-12-09: Q1's distinct users are a third query, `q1-window-users`, because they group by window only, not by (repo, window). It writes `windows` with `$set` like `WindowsSink`, on the same `_id`, so neither overwrites the other's fields. The exact side is `size(collect_set(actor))`: `countDistinct` isn't allowed in a streaming aggregation.
+- 2026-12-09: New setting `streaming.distinctUsersRsd` = 0.02 in `conf/application.conf` (shared, proposed to Omar in the PR), with a check in `ConfigLoader` and a row in contracts.md.
+- 2026-12-09: The top 10s are computed in `WindowsSink` from the micro-batch's final (repo, window) rows, as STA-16 says: each repo's attention (stars + 2 × forks, distinct users) goes into the sketch, then the heap. Equal attention is ranked by repo name and repos are fed in name order, with sketch seed 42, so a rerun gives the same lists. `top10Approx` carries the sketch's estimate, never below the true attention.
+- 2026-12-09: New settings `streaming.top10Epsilon` = 0.001 and `streaming.top10Delta` = 0.01 in `conf/application.conf` (shared, proposed to Omar in the PR), with checks in `ConfigLoader`, next to `streaming.distinctUsersRsd` in contracts.md.
 - 2026-12-09: Star farms (STA-19) are counted per 5-minute window: one Count-Min Sketch per window (width 2,719, depth 5, fixed seed), and an account's stars in the last hour are the sum of its estimates in the window's sketch and the 11 before it. Never below the true count. A star is one (repo, account, window), so starring again or a repeated event counts once. "Last hour" is the hour ending at the end of the window in which the account starred the alert's repo, so the result doesn't depend on when stars arrive.
 - 2026-12-09: Q2 keeps one state for the whole job instead of one per repo (`flatMapGroupsWithState` on a single key): the star-farm check needs every account's stars across all repos, and Spark can't put a second stateful step before Q2's. The state holds the open alerts, the sketches of the last hour and the (repo, account) stars of windows Q2 may still receive; both are pruned by the watermark. A day is about 270k windows and a few hundred thousand stars, so one task keeps up.
 - 2026-12-09: Q2 reads `github-events` for the stars (WatchEvents, bots dropped), with no `maxOffsetsPerTrigger`: a window is checked against the stars read so far, so stars must never fall behind the windows (Q1 holds each window ~20 minutes, so they are ahead). Stars don't move Q2's watermark; only windows do, as before.

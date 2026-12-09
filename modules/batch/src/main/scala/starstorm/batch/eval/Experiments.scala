@@ -16,8 +16,8 @@ package starstorm.batch.eval
 object Experiments {
 
   val All: Seq[Experiment] = Seq(
-    // HllExperiment,
-    // CmsTop10Experiment,
+    HllExperiment,
+    CmsTop10Experiment,
     StarFarmExperiment,
     // BloomExperiment,
     // LshExperiment,
