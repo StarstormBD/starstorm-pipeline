@@ -1,6 +1,6 @@
 package starstorm.streaming.windows
 
-import org.apache.spark.sql.{DataFrame, Dataset, Encoder, Encoders}
+import org.apache.spark.sql.{Column, DataFrame, Dataset, Encoder, Encoders}
 import org.apache.spark.sql.catalyst.encoders.ExpressionEncoder
 import org.apache.spark.sql.expressions.{Aggregator, UserDefinedFunction}
 import org.apache.spark.sql.functions._
@@ -21,10 +21,6 @@ object WindowCounts {
     */
   def repoWindows(events: Dataset[GhEvent], windowMinutes: Int): Dataset[RepoWindow] = {
     import events.sparkSession.implicits._
-    // Distinct non-bot users (bots are already gone): collect_set ignores the nulls of other event types.
-    def distinctUsers(eventType: String) =
-      size(collect_set(when(col("eventType") === eventType, col("actor")))).cast("long")
-
     events
       .groupBy(window(col("createdAt"), s"$windowMinutes minutes"), col("repo"))
       .agg(
@@ -43,6 +39,12 @@ object WindowCounts {
       )
       .as[RepoWindow]
   }
+
+  /** Distinct users with events of `eventType` in a group (bots are already gone after [[EventStream.clean]]).
+    * `collect_set` ignores the nulls that other event types give. Stars, forks: used by Q1 and Q3.
+    */
+  def distinctUsers(eventType: String): Column =
+    size(collect_set(when(col("eventType") === eventType, col("actor")))).cast("long")
 
   /** Per window, from all of its [[repoWindows]] rows: `windowStart`, `windowEnd`, `totalEvents` and
     * `eventsByType` across every repo. Runs on a micro-batch (static Dataset) that holds whole windows.
