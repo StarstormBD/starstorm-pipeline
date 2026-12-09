@@ -5,7 +5,7 @@ import java.nio.file.Paths
 import org.apache.logging.log4j.Level
 import org.apache.logging.log4j.core.config.Configurator
 import org.apache.spark.SparkConf
-import org.apache.spark.sql.{Dataset, SparkSession}
+import org.apache.spark.sql.{DataFrame, Dataset, SparkSession}
 import org.apache.spark.sql.functions.{col, struct, to_json}
 import org.apache.spark.sql.streaming.StreamingQuery
 import org.slf4j.LoggerFactory
@@ -54,8 +54,9 @@ object WindowsJob {
         sink,
         checkpoints.resolve("q1-windows").toString
       )
-      val newRepos = startNewRepos(
+      val newRepos = startEnrichRequests(
         WindowCounts.newRepoRequests(events).toDF(),
+        "q1-new-repos",
         config.kafka.bootstrapServers,
         checkpoints.resolve("q1-new-repos").toString
       )
@@ -100,11 +101,14 @@ object WindowsJob {
       .start()
   }
 
-  def startNewRepos(requests: org.apache.spark.sql.DataFrame, bootstrapServers: String, checkpoint: String): StreamingQuery =
+  /** Streams `RepoToEnrich` rows to `repos-to-enrich` (key = repo, value = the contract JSON, empty
+    * `description` left out). Used by Q1 (new repos) and Q3 (attention).
+    */
+  def startEnrichRequests(requests: DataFrame, queryName: String, bootstrapServers: String, checkpoint: String): StreamingQuery =
     requests
       .select(col("repo").as("key"), to_json(struct(requests.columns.map(col): _*), Json.SparkOptions).as("value"))
       .writeStream
-      .queryName("q1-new-repos")
+      .queryName(queryName)
       .outputMode("append")
       .format("kafka")
       .option("kafka.bootstrap.servers", bootstrapServers)
