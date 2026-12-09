@@ -35,7 +35,8 @@ docker compose --profile pipeline up -d --build
 # 6. Batch jobs, when needed
 docker compose --profile batch run --rm batch-baselines   # before the replay: baselines from 10-11 March
 docker compose --profile batch run --rm batch-insights    # after the replay
-docker compose --profile batch run --rm batch-eval        # accuracy runs
+docker compose --profile batch run --rm batch-eval        # accuracy runs, approximate vs exact -> eval_runs
+sbt "batch/runMain starstorm.batch.eval.EvalCharts"       # then the error-vs-memory charts -> data/accuracy/
 ```
 
 A pipeline service starts only once its code exists; each ticket adds its main class (see `docker-compose.yml`).
@@ -60,6 +61,7 @@ With Kafka and MongoDB up (step 3), jobs also run from sbt or the IDE against `l
 sbt producer/run
 sbt producer/test
 sbt "streaming/runMain starstorm.streaming.windows.WindowsJob"
+sbt "batch/runMain starstorm.batch.eval.EvalRunner hll --repeats=1"   # one structure's accuracy runs
 ```
 
 sbt doesn't read `.env`, so set any variables in your shell or IDE run configuration. On Windows, Spark streaming checkpoints need `HADOOP_HOME` pointing to a folder with `bin/winutils.exe`.

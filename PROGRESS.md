@@ -1,6 +1,6 @@
 # Progress
 
-Last updated: 2026-12-08 by Remaa
+Last updated: 2026-12-08 by Omar
 
 **Current phase: Build.** Contracts (STA-5) and the stack (STA-6) are ready, so feature tickets can start. GitHub housekeeping (default branch, CODEOWNERS) is still open.
 
@@ -20,7 +20,7 @@ Last updated: 2026-12-08 by Remaa
 | Area | Owner | Status |
 |---|---|---|
 | Setup: repo, branches, folders, documents | Omar | In progress |
-| A. Ingestion and platform (Kafka, docker-compose, producer, live mode, insights, accuracy tool, Bloom filter) | Omar | In progress: contracts, stack and replay producer (STA-7) done; next STA-11 accuracy tool |
+| A. Ingestion and platform (Kafka, docker-compose, producer, live mode, insights, accuracy tool, Bloom filter) | Omar | In progress: contracts, stack, replay producer (STA-7) and the accuracy tool's runner (STA-11) done; STA-11 is complete when each structure's experiment is in; next STA-22 Bloom filter |
 | B. Streaming counts (windows, HLL, CMS top 10, attention score) | Ahmed | In progress: Q1 window counts (STA-8) done; next STA-15 HyperLogLog, STA-16 top 10, STA-17 attention score |
 | C. Alerts (baselines, alert episodes, star-farm CMS, LLM explainer) | Remaa | In progress: baselines (STA-9, PR #7) and alert episodes (STA-18) done; next STA-20 LLM explainer |
 | D. Enrichment and similarity (enricher, embeddings, LSH, similar repos) | Reem | In progress: F12 core (embeddings, LSH, `repos` writes) done on `feature/F12-embedder-lsh`, not merged yet; next F6 GitHub client and `EnricherMain` (integration) |
@@ -88,6 +88,18 @@ Last updated: 2026-12-08 by Remaa
   - full pipeline in Docker (producer at 50x → Q1 → Q2, spark-submit; Q2 killed with SIGKILL during hour 3 and restarted 49 s later): Q2 read Q1's 267,982 `repo-windows` rows and made 255 alerts (252 closed, 3 still active at the end, 757 `trend-alerts` messages). A gawk simulation of the episode rules on those same rows gives the identical 255 alerts and number of changes; no message was lost or sent twice across the restart (FR-016). (Fewer than the replay check's 257 because Q1's watermark drops late events and leaves the last 3 windows open.)
   - MongoDB `alerts`: 255 documents, each equal to its alert's latest change, `durationMinutes` right in all; `repos-to-enrich` got exactly one `alert` request per opened alert (255). `category`, `reason` and `explainedAt` set on 5 active alerts (as the explainer would) were still there after Q2 updated and closed them
 
+- 2026-12-08: STA-11 runner done (branch `feature/F8-eval-runs`): the accuracy tool in `modules/batch/.../eval` (`Experiment` trait, `Experiments` list, `EvalContext` for the day's events, `Errors` and `Score` for the error measures, `EvalRunner`, `EvalRunsStore` for `eval_runs`, `EvalCharts` for the SVG charts and table) and 31 munit tests (`sbt batch/test`, 40 with the baselines tests; the 2 `eval_runs` store tests need a MongoDB and are skipped without one). No experiment is registered yet: each owner adds theirs (Next). `ExampleExperiment` (test scope) is a complete one to copy: Spark's `approx_count_distinct` against `countDistinct` per 5-minute window.
+
+  Checked on 12 March (host, local MongoDB, scratch database, `EvalRunnerCheck` = the real job with only `ExampleExperiment`, 3 repeats):
+  - the job read the 24 hour files and cached 4,644,147 cleaned events in 55 s; an independent recount with zcat/gawk (no Spark, no project code) gives the same: 6,005,191 lines, 0 outside the day, 1,361,043 bot events, 1 repeated id, 4,644,147 kept
+  - 3 `eval_runs` documents with the contract shape, over all 288 windows: rsd 1% → mean relative error 0.48% (p95 1.14%) with 12.8 KB; 2% → 1.16% (p95 2.89%) with 3.2 KB; 5% → 3.70% (p95 9.11%) with 416 B; exact 777.1 KB (the busiest window's set of logins). The whole job took 82 s
+  - `EvalCharts` wrote `hll.svg` and `accuracy.md`; the SVGs were rendered and checked by eye, including a higher-is-better (recall) chart from made-up rows; the 4 structures with no runs are reported as missing their 3 settings
+
+  Checked in Docker on 9 Dec (`sbt assembly`, `docker compose --profile batch run --rm batch-eval`, spark-submit in the Spark 3.5.5 image, default 1 GB driver):
+  - with no experiment registered, the service starts, prints that there is nothing to run and exits with code 0
+  - with `ExampleExperiment` (test jar mounted and added with `--jars`, scratch database): exit 0 in 2 min 5 s; the same 4,644,147 events (loaded in 80 s; they fit in the 434 MiB of storage memory, nothing evicted); the same 3 documents as on the host, with identical errors; stored types as in contracts.md (memory and time as Int64, `runAt` a date). `EvalCharts` on the host, reading the Docker MongoDB, gave the same table rows apart from the times
+  - times depend on the machine: rsd 1% took 1,907 ms against 1,611 ms for exact on the host, but 2,380 ms against 3,230 ms in Docker. The report should give times from one environment and say which
+
 ## Next
 
 - [ ] Ahmed, Remaa and Reem read [`documents/contracts.md`](documents/contracts.md) (their "For review" points) and reply on STA-5; any change → follow-up ticket
@@ -103,6 +115,8 @@ Last updated: 2026-12-08 by Remaa
 - [ ] Reem (integration): add "larger than 15 MiB" to the `readme` field in contracts.md and `Documents.scala`
 - [ ] Ahmed: two `WindowsStreamSpec` tests (US1 scenario 4, FR-016) take 31–44 s on Remaa's Windows laptop and fail on munit's 30 s timeout, also on `dev`. `AlertsStreamSpec` raises `munitTimeout` to 3 min for the same reason
 - [ ] Tell Ahmed (Q3) and Reem (enricher): Q2 now sends `repos-to-enrich` requests with reason `alert`, one per opened alert
+- [ ] Each structure owner (STA-11, F8): write one `Experiment` in `modules/batch/.../eval/` with 3+ settings and add it to `Experiments.All`, in your own PR. Copy `ExampleExperiment` (tests). Ahmed: `hll` (STA-15) and `cms_top10` (STA-16); Remaa: `cms_star_farm` (STA-19); Omar: `bloom` (STA-22); Reem: `lsh` (STA-13). Try yours alone with `sbt "batch/runMain starstorm.batch.eval.EvalRunner <structure> --repeats=1"`
+- [ ] Omar, after the 12 March replay with all experiments in: `docker compose --profile batch run --rm batch-eval`, then `sbt "batch/runMain starstorm.batch.eval.EvalCharts"`; check US5 scenario 1 (3+ settings per structure) and put the charts in the report
 
 ## Decisions
 
@@ -139,6 +153,13 @@ Last updated: 2026-12-08 by Remaa
 - 2026-12-08: Q2 watermark is 20 minutes on `windowEnd`: a row older than that (a window Q1 sends again after a crash) is dropped, and a window at or before the last one processed for the repo is skipped, so repeated `repo-windows` rows change nothing. Q2 reads Kafka without `maxOffsetsPerTrigger`, so one partition can't run ahead of another and push the watermark past rows not read yet.
 - 2026-12-08: Baselines are loaded once from MongoDB `baselines` when Q2 starts and broadcast; with no baselines the job stops and says to run the batch first. The fixed rule doesn't read them.
 - 2026-12-08: `alerts` is written with `$set` (MongoDB connector operationType `update`, upsert), the latest change per alert per batch, so the explainer's `category`, `reason` and `explainedAt` survive Q2's updates. Q2 also sends each opened alert to `repos-to-enrich` with reason `alert`. `trend-alerts` and `repos-to-enrich` are at-least-once, like Q1's outputs.
+
+- 2026-12-08: Accuracy runs (F8) plug in through one trait, `Experiment` (`batch/eval`): a structure name, 3+ parameter settings, `exact(ctx)`, `approx(ctx, params)` and `score(approx, exact)`. `EvalRunner` does the rest: the exact side once per experiment (so every row of a structure has the same exact cost), the approximate side once per setting, one `eval_runs` document per setting, written as soon as it is ready. An experiment that fails is logged and skipped, the others still run, and the job ends with an error naming the failures.
+- 2026-12-08: The metric is fixed by the structure (`Experiment.MetricOf`, as in contracts.md); an experiment can't choose it. Errors come from shared functions (`Errors`) so they mean the same for all five: a per-item error (window, account, query) is summarised by `Score.ofMean`: `error` = mean, `extraMetrics` = p50, p95, max (nearest rank) and n.
+- 2026-12-08: `top10_overlap` counts ties: when several repos share the exact 10th count, an approximate pick with at least that count is right (more than one top 10 is correct). Without ties it is |approx ∩ exact|, as in contracts.md.
+- 2026-12-08: Time = median of 3 runs per side (`--repeats`), after a GC, with the day's events already read and cached (4.6M cleaned events, 55 s, counted in no side). Memory is whatever the experiment measures (`Memory.estimate` = Spark's `SizeEstimator`, or a formula) and is worked out after the clock stops, so measuring it never counts as time.
+- 2026-12-08: Experiments read `EvalContext.events`: the processed day's events (`--date`, default `replay.date`) from the raw GH Archive files, filtered to that day and cleaned with Q1's own `EventStream.clean`. Read from the files, not from Kafka or MongoDB, so a rerun needs no replay.
+- 2026-12-08: Charts: `EvalCharts` reads `eval_runs` and writes one SVG per structure (error against memory on a log scale, the exact answer as a grey point) and `accuracy.md` (every run as a table) into `data/accuracy/` (gitignored; `--out` to change). Plain JVM, no Spark, no new library.
 
 ## Open questions
 
