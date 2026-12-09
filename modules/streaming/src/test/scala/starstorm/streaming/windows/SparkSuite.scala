@@ -10,6 +10,9 @@ import starstorm.common.model.{EventType, GhEvent, RefType}
 /** One local Spark session (UTC, 2 state partitions) shared by the tests of a suite. */
 trait SparkSuite extends munit.FunSuite {
 
+  // Streaming tests run several micro-batches and a restart: 31–44 s on a Windows laptop, over munit's 30 s.
+  override val munitTimeout: scala.concurrent.duration.Duration = scala.concurrent.duration.Duration(3, "min")
+
   lazy val spark: SparkSession = SparkSession
     .builder()
     .master("local[2]")

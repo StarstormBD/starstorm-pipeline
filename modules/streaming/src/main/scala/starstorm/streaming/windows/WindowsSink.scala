@@ -86,18 +86,38 @@ final class WindowsSink(config: StarStormConfig) extends AutoCloseable {
       .option("topic", Topics.RepoWindows.name)
       .save()
 
-  /** Q1's fields of `windows` only ($set): the distinct users (STA-15) and top 10 (STA-16) are added to
-    * the same documents. Returns the window starts written, for the log.
+  /** `windows`: totals per type and the two top 10s (STA-16), with $set, because the distinct users
+    * (STA-15) come from another query ([[writeDistinctUsers]]) into the same documents. Returns the window
+    * starts written, for the log.
     */
   private def writeWindows(batch: Dataset[RepoWindow]): Seq[String] = {
-    val totals = WindowCounts
+    val tops = WindowCounts.windowTop10(batch, config.streaming.top10Epsilon, config.streaming.top10Delta).toDF()
+    val docs = WindowCounts
       .windowTotals(batch)
+      .join(tops, Seq("windowStart"))
       .withColumn("_id", date_format(col("windowStart"), Ids.SparkTimeFormat))
       .persist()
     try {
-      mongoWrite(totals, Collections.Windows, operation = "update")
-      totals.select("_id").collect().map(_.getString(0)).sorted.toSeq
-    } finally totals.unpersist()
+      mongoWrite(docs, Collections.Windows, operation = "update")
+      docs.select("_id").collect().map(_.getString(0)).sorted.toSeq
+    } finally docs.unpersist()
+  }
+
+  /** STA-15: one micro-batch of [[WindowCounts.windowUsers]] rows (final windows) into `windows`, with $set
+    * so the totals and top 10s written by [[write]] stay. Restart-safe: `_id` is the window start.
+    */
+  def writeDistinctUsers(batch: DataFrame, batchId: Long): Unit = {
+    val docs = batch.withColumn("_id", date_format(col("windowStart"), Ids.SparkTimeFormat)).persist()
+    try {
+      if (!docs.isEmpty) {
+        mongoWrite(docs, Collections.Windows, operation = "update")
+        val rows = docs.select("_id", "distinctUsersApprox", "distinctUsersExact").collect()
+        log.info(
+          s"Batch $batchId distinct users: " +
+            rows.map(r => s"${r.getString(0)} ${r.getLong(1)} approx / ${r.getLong(2)} exact").sorted.mkString(", ")
+        )
+      }
+    } finally docs.unpersist()
   }
 
   /** Recomputes Q1's `repos` fields from all of a repo's `repo_windows` rows, inside MongoDB, and merges
