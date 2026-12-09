@@ -271,9 +271,11 @@ Re-running the same structure and setting on the same dataset replaces its docum
 | `speed` | Option[Int] | 1–50; empty in live mode |
 | `githubTime` | Option[Instant] | event time reached |
 | `lastFile` | Option[String] | last hour fully published, e.g. `"2025-03-12-15"` |
-| `nextFileExpectedAt` | Option[Instant] | live mode |
+| `nextFileExpectedAt` | Option[Instant] | live mode: end of the next hour + 5 minutes (when GH Archive publishes it) |
 | `delayed` | Boolean | live mode: next file more than 30 minutes late |
 | `updatedAt` | Instant | |
+
+In live mode the producer updates the document about once a minute while it waits for the next file, so `updatedAt` stays recent. A restarted live producer reads `lastFile` back and goes on with the hour after it (STA-12).
 
 ## Config
 
@@ -282,7 +284,7 @@ All settings are under `starstorm` in [`conf/application.conf`](../conf/applicat
 | Key | Initial value | Used by |
 |---|---|---|
 | `source` | `replay` or `live` | producer |
-| `replay.date`, `replay.speed`, `replay.dataDir` | `2025-03-12`, 10 (1–50), `data` | producer |
+| `replay.date`, `replay.speed`, `replay.dataDir` | `2025-03-12`, 10 (1–50), `data` | producer; `dataDir` is also where live mode downloads new hours and where the baselines batch reads its files |
 | `kafka.bootstrapServers`, `mongo.uri`, `mongo.database` | `localhost:9092`, `mongodb://localhost:27017`, `starstorm` (in Docker: `kafka:29092`, `mongodb://mongo:27017`) | all |
 | `streaming.windowMinutes`, `streaming.watermarkMinutes`, `streaming.checkpointDir`, `streaming.maxRecordsPerBatch` | 5, 10, `checkpoints`, 100,000 | Q1, Q2, Q3 |
 | `streaming.distinctUsersRsd`, `streaming.top10Epsilon`, `streaming.top10Delta` | 0.02, 0.001, 0.01 | Q1 (STA-15, STA-16) |

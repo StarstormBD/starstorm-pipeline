@@ -14,7 +14,7 @@ import org.slf4j.LoggerFactory
 import starstorm.common.config.{MongoConfig, StarStormConfig}
 import starstorm.common.kafka.Topics
 import starstorm.common.model.SourceName
-import starstorm.producer.source.{EventSource, ReplaySource}
+import starstorm.producer.source.{EventSource, GhArchiveLiveSource, HttpHourDownloader, ReplaySource}
 
 /** The producer (F1, F13): GH Archive → trimmed events → Kafka topic `github-events`.
   *
@@ -27,7 +27,9 @@ import starstorm.producer.source.{EventSource, ReplaySource}
   * (`STARSTORM_SOURCE`, `STARSTORM_REPLAY_SPEED`, …), read once at start (FR-001).
   *
   * Exit code 0 when the replay is finished, 1 on an error. docker-compose restarts the producer only on
-  * an error (`restart: on-failure`), so a finished replay is not sent a second time.
+  * an error (`restart: on-failure`), so a finished replay is not sent a second time. Live mode never
+  * finishes: it runs until it is stopped (Ctrl+C, `docker compose stop`) or fails, and after a restart it
+  * goes on from the last hour it sent (`status.lastFile`).
   */
 object ProducerMain {
 
@@ -47,22 +49,25 @@ object ProducerMain {
   def run(): Unit = {
     val config = StarStormConfig.load()
 
-    // The one place where the event source is chosen (constructor injection, ERD §6.4).
-    val source: EventSource = config.source match {
-      case SourceName.Replay =>
-        new ReplaySource(LocalDate.parse(config.replay.date), config.replay.speed, Paths.get(config.replay.dataDir))
-      case SourceName.Live =>
-        throw new IllegalArgumentException("""starstorm.source = "live" is not built yet (STA-12). Use "replay".""")
-    }
-    val speed = if (config.source == SourceName.Replay) Some(config.replay.speed) else None
-
     KafkaPublisher.checkTopic(config.kafka.bootstrapServers, Topics.GithubEvents)
     val publisher = new KafkaPublisher(config.kafka.bootstrapServers, Topics.GithubEvents)
-    // The producer's one MongoDB client: created here, shared by everything that writes to MongoDB
+    // The producer's one MongoDB client: created here, shared by everything that uses MongoDB
     // (today only the status), and closed here at the end.
-    val mongo  = mongoClient(config.mongo)
-    val status = new StatusWriter(mongo.getDatabase(config.mongo.database))
-    val sink   = new ProducerSink(publisher, status, config.source, speed)
+    val mongo   = mongoClient(config.mongo)
+    val status  = new StatusWriter(mongo.getDatabase(config.mongo.database))
+    val dataDir = Paths.get(config.replay.dataDir)
+
+    // The one place where the event source is chosen (constructor injection, ERD §6.4).
+    val (source, speed, lastFile) = config.source match {
+      case SourceName.Replay =>
+        val replay = new ReplaySource(LocalDate.parse(config.replay.date), config.replay.speed, dataDir)
+        (replay: EventSource, Some(config.replay.speed), None)
+      case SourceName.Live =>
+        // Read before the sink writes this run's first status over it.
+        val resumeAfter = status.lastLiveFile()
+        (new GhArchiveLiveSource(dataDir, new HttpHourDownloader(), resumeAfter): EventSource, None, resumeAfter)
+    }
+    val sink = new ProducerSink(publisher, status, config.source, speed, initialLastFile = lastFile)
 
     // On Ctrl+C or `docker compose stop`: send what is buffered and record how far the replay got.
     val finished = new AtomicBoolean(false)

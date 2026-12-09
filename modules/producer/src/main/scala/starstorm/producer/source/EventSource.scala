@@ -1,5 +1,7 @@
 package starstorm.producer.source
 
+import java.time.Instant
+
 import starstorm.common.model.GhEvent
 
 /** Where the producer gets its events from (ERD §6.4). `ProducerMain` picks the implementation from
@@ -7,13 +9,14 @@ import starstorm.common.model.GhEvent
   * replay ↔ live is one setting (constitution II, SC-007).
   *
   *  - [[ReplaySource]]: one day of GH Archive files from `data/`, at speed 1x–50x (F1, STA-7)
-  *  - `GhArchiveLiveSource`: each new GH Archive hour as it is published (F13, STA-12, not built yet)
+  *  - [[GhArchiveLiveSource]]: each new GH Archive hour as soon as it is published (F13, STA-12)
   */
 // A trait is Scala's version of an interface: it says what a source can do, not how.
 trait EventSource {
 
   /** Sends every event to `sink`, in event-time order, at the source's own pace.
-    * Returns when there are no more events (the replay is finished). Throws on a problem it can't fix.
+    * The replay returns when its day is finished; live mode never returns (it stops with the JVM).
+    * Throws on a problem it can't fix.
     */
   def run(sink: EventSink): Unit
 }
@@ -33,4 +36,10 @@ trait EventSink {
     * e.g. "2025-03-12-15" (stored as `status.lastFile`).
     */
   def fileDone(file: String): Unit
+
+  /** Live mode: the source is waiting for the hour `nextFile` (e.g. "2026-12-09-15"), expected to be
+    * published at `expectedAt`; `delayed` once it is more than 30 minutes late (R13). Called about once a
+    * minute while waiting, so the status stays fresh between files. The replay never calls it.
+    */
+  def waiting(nextFile: String, expectedAt: Instant, delayed: Boolean): Unit = ()
 }

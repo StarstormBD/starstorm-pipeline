@@ -3,10 +3,11 @@ package starstorm.producer.source
 import java.io.{BufferedReader, InputStreamReader}
 import java.nio.charset.StandardCharsets
 import java.nio.file.{Files, Path}
-import java.time.LocalDate
+import java.time.{Instant, LocalDate, ZoneOffset}
 import java.util.zip.GZIPInputStream
 
 import scala.collection.mutable.ArrayBuffer
+import scala.util.Try
 
 import org.slf4j.LoggerFactory
 
@@ -29,8 +30,28 @@ object HourFile {
   /** The hour's name, as on data.gharchive.org: no leading zero on the hour, e.g. "2025-03-12-0". */
   def label(date: LocalDate, hour: Int): String = s"$date-$hour"
 
+  /** The name of the hour starting at `hourStart` (a whole UTC hour), e.g. 2026-12-09T15:00:00Z → "2026-12-09-15". */
+  def labelOf(hourStart: Instant): String = {
+    val t = hourStart.atOffset(ZoneOffset.UTC)
+    label(t.toLocalDate, t.getHour)
+  }
+
+  /** The start of the hour named `label` ("2026-12-09-15" → 2026-12-09T15:00:00Z); None if it isn't one. */
+  def hourStartOf(label: String): Option[Instant] = label match {
+    case Label(date, hour) =>
+      Try(LocalDate.parse(date).atStartOfDay(ZoneOffset.UTC).toInstant.plusSeconds(hour.toLong * 3600))
+        .toOption
+        .filter(_ => hour.toInt < 24)
+    case _ => None
+  }
+
+  private val Label = """(\d{4}-\d{2}-\d{2})-(\d{1,2})""".r
+
   /** The file name, e.g. "2025-03-12-0.json.gz" (the same names as scripts/download-data.sh). */
   def fileName(date: LocalDate, hour: Int): String = s"${label(date, hour)}.json.gz"
+
+  /** The file name of the hour `label`, e.g. "2026-12-09-15" → "2026-12-09-15.json.gz". */
+  def fileName(label: String): String = s"$label.json.gz"
 
   def path(dataDir: Path, date: LocalDate, hour: Int): Path = dataDir.resolve(fileName(date, hour))
 

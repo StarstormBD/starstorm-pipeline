@@ -1,6 +1,6 @@
 # Progress
 
-Last updated: 2026-12-09 by Ahmed
+Last updated: 2026-12-09 by Omar
 
 **Current phase: Build.** Contracts (STA-5) and the stack (STA-6) are ready, so feature tickets can start. GitHub housekeeping (default branch, CODEOWNERS) is still open.
 
@@ -20,7 +20,7 @@ Last updated: 2026-12-09 by Ahmed
 | Area | Owner | Status |
 |---|---|---|
 | Setup: repo, branches, folders, documents | Omar | In progress |
-| A. Ingestion and platform (Kafka, docker-compose, producer, live mode, insights, accuracy tool, Bloom filter) | Omar | In progress: contracts, stack, replay producer (STA-7) and the accuracy tool's runner (STA-11) done; STA-11 is complete when each structure's experiment is in; next STA-22 Bloom filter |
+| A. Ingestion and platform (Kafka, docker-compose, producer, live mode, insights, accuracy tool, Bloom filter) | Omar | In progress: contracts, stack, replay producer (STA-7), live mode (STA-12) and the accuracy tool's runner (STA-11) done; STA-11 is complete when each structure's experiment is in; next STA-22 Bloom filter |
 | B. Streaming counts (windows, HLL, CMS top 10, attention score) | Ahmed | Q1 window counts (STA-8), Q3 attention score (STA-17), HyperLogLog distinct users (STA-15) and Count-Min top 10 (STA-16) done |
 | C. Alerts (baselines, alert episodes, star-farm CMS, LLM explainer) | Remaa | In progress: baselines (STA-9, PR #7) and alert episodes (STA-18, PR #8) done; star-farm CMS and suspicious badge (STA-19) in review; next STA-20 LLM explainer |
 | D. Enrichment and similarity (enricher, embeddings, LSH, similar repos) | Reem | In progress: F12 core (embeddings, LSH, `repos` writes) done on `feature/F12-embedder-lsh`, not merged yet; next F6 GitHub client and `EnricherMain` (integration) |
@@ -139,6 +139,18 @@ Last updated: 2026-12-09 by Ahmed
   - hand check of the top 20 suspicious alerts at 10 stars/hour: 19 are game-cheat and "executor" repos (Fortnite, Roblox, CS2, GTA) starred by about 150 throwaway accounts, all under 50 stars that day; 94 of them had 20-49 stars in the hour they starred, the rest 10-19; 1 false positive, `leanprover/lean4`, whose episode had a single star from an account with 11 stars that hour (share 1/1)
   - StarScout (He et al., ICSE 2026) covers July 2019 to December 2024, so not 12 March 2025; not compared
   - accuracy runs (`EvalRunner cms_star_farm --repeats=3`, host, about 169,000 accounts): width 500 → count_error 4.11 (p95 9.0), 9 of 36 star farms false, 237 KB; width 2,719 → 0.0156 (p95 0), none misclassified, 1.2 MB; width 5,000 → 0.0011, none misclassified, 2.3 MB; exact 976 KB; about 2.3 s each side. A Count-Min estimate never undercounts, so no star farm is missed at any width. Memory is the 12 sketches of the busiest hour: Spark's sketch keeps 64-bit counters (108 KB per sketch at width 2,719, not the 54 KB in ERD §7), and with only about 11k stars an hour the exact maps are smaller than the sketches
+- 2026-12-09: STA-12 done (branch `feature/sta-12-live-mode`): live mode in `modules/producer` (`GhArchiveLiveSource`, `HourDownloader` with the JDK's HTTP client, live fields in the `status` document, resume from `status.lastFile`), `scripts/live-baselines.sh` for the nightly baselines, README "Live mode" steps, and 14 new munit tests (32 in `sbt producer/test`). On a fake clock, the tests cover: hours sent as published, expected time and `delayed` after 30 minutes, a missing hour (and two in a row) skipped once a later one is out, resume and catch-up, damaged and failed downloads, and the HTTP downloader against a local server.
+
+  Checked on the host (local Kafka, scratch MongoDB database), 9 Dec 19:40 UTC:
+  - the producer started with 2026-12-09-18, the hour that ended most recently: downloaded and sent in 0.5 s; Kafka got 3,208 messages = the file's 3,209 lines minus 1 with an empty `repo` (Trim skips it)
+  - `status`: `source: live`, no `speed`, `lastFile` 18, `nextFileExpectedAt` 20:05, `delayed: false`, refreshed every minute while waiting
+  - producer killed hard and started again: it resumed after hour 18 and sent nothing twice (Kafka end offsets unchanged)
+
+  Checked in Docker (a separate Compose project with its own volumes, `STARSTORM_SOURCE=live`, producer + Q1 + Q2 + Q3), against an independent recount of the raw files with zcat/gawk (no project code):
+  - `scripts/live-baselines.sh --once` downloaded 7–8 Dec (48 files, 166 MB) and wrote 7,286 baselines over 576 windows in 20 s; Q2 loaded them at start
+  - hour 18 was already in `data/` and sent from there. Hour 19 was asked for at 20:05:00, not out yet (GH Archive: 20:05:03), asked again at 20:06:00, downloaded and sent (3,288 events in 0.3 s)
+  - `github-events` 6,496 = both files' lines minus the 1 bad line. Q1: all 21 closed windows (18:00–19:40) identical to the recount (events per type, distinct users; `repo_windows` rows and attention per window); 295 `repo_windows` rows = 295 `repo-windows` messages; top 10 filled in every window, approximate equal to exact in all 21. The last 3 windows (19:45–19:55) stay open until hour 20 arrives
+  - Q2 and Q3 ran on live data with 0 alerts and 0 attention requests. That is right for this data: the busiest repo-window has attention 2 (alert floor `spike.minScore` 10), the busiest repo-hour 4 (`microsoft/vscode`; Q3 threshold 10), and the highest live baseline is 0.23 per window. See Open questions
 
 ## Next
 
@@ -156,6 +168,7 @@ Last updated: 2026-12-09 by Ahmed
 - [x] Ahmed: two `WindowsStreamSpec` tests (US1 scenario 4, FR-016) take 31–44 s on Remaa's Windows laptop and fail on munit's 30 s timeout, also on `dev`. Fixed with STA-17: `SparkSuite` raises `munitTimeout` to 3 min for every Spark suite in `streaming`
 - [ ] Omar: review the shared files changed for STA-15 and STA-16 (`streaming.distinctUsersRsd`, `streaming.top10Epsilon`, `streaming.top10Delta` in `conf/application.conf`, `StreamingConfig`, `ConfigLoader`, contracts.md) and `HllExperiment` and `CmsTop10Experiment` in `batch/eval`
 - [ ] Tell Ahmed (Q3) and Reem (enricher): Q2 now sends `repos-to-enrich` requests with reason `alert`, one per opened alert
+- [ ] Tell Remaa: in live mode `scripts/live-baselines.sh` reruns the baselines every night at 00:30 UTC and then restarts `q2-alerts`, since Q2 loads baselines only at start (STA-12). Nothing to change in Q2
 - [ ] Each structure owner (STA-11, F8): write one `Experiment` in `modules/batch/.../eval/` with 3+ settings and add it to `Experiments.All`, in your own PR. Copy `ExampleExperiment` (tests). Ahmed: `hll` (STA-15) and `cms_top10` (STA-16), both done; Remaa: `cms_star_farm` (STA-19); Omar: `bloom` (STA-22); Reem: `lsh` (STA-13). Try yours alone with `sbt "batch/runMain starstorm.batch.eval.EvalRunner <structure> --repeats=1"`
 - [ ] Omar, after the 12 March replay with all experiments in: `docker compose --profile batch run --rm batch-eval`, then `sbt "batch/runMain starstorm.batch.eval.EvalCharts"`; check US5 scenario 1 (3+ settings per structure) and put the charts in the report
 
@@ -212,9 +225,16 @@ Last updated: 2026-12-09 by Ahmed
 - 2026-12-09: Q2 keeps one state for the whole job instead of one per repo (`flatMapGroupsWithState` on a single key): the star-farm check needs every account's stars across all repos, and Spark can't put a second stateful step before Q2's. The state holds the open alerts, the sketches of the last hour and the (repo, account) stars of windows Q2 may still receive; both are pruned by the watermark. A day is about 270k windows and a few hundred thousand stars, so one task keeps up.
 - 2026-12-09: Q2 reads `github-events` for the stars (WatchEvents, bots dropped), with no `maxOffsetsPerTrigger`: a window is checked against the stars read so far, so stars must never fall behind the windows (Q1 holds each window ~20 minutes, so they are ahead). Stars don't move Q2's watermark; only windows do, as before.
 - 2026-12-09: An alert counts the distinct stargazers of each of its windows while it is open (spiking and quiet ones), and how many of them were star farms in that window's hour. `starFarmShare` = farm stars / stars (0 with no stars); `suspicious` = share > 0.5, recomputed with every window. `AlertChange` is unchanged (contract): the share only goes to `alerts`, through an internal `AlertUpdate` row.
+- 2026-12-09: Live mode (STA-12) sends each GH Archive hour all at once, in event-time order, as soon as it is published, with no pacing: the hour is complete, so there is nothing to wait for. GH Archive publishes hour H at H+1:05:03–04 UTC (13 files of 8–9 Dec checked by their `Last-Modified`), so results run about an hour behind. The last 2–3 windows of an hour close when the next hour arrives.
+- 2026-12-09: Live status: `nextFileExpectedAt` = end of the next hour + 5 minutes; `delayed` = 30 minutes past that (R13). A missing file is asked for every 60 s and the status is rewritten each time. An hour is skipped (and logged) only once a later hour is published; a merely late one is waited for. No new settings: hour files go to `replay.dataDir`, where the baselines batch reads them.
+- 2026-12-09: A restarted live producer reads `status.lastFile` and goes on with the next hour, if that is less than 24 hours old; otherwise it starts with the hour that ended most recently. An hour cut short by a crash is sent again whole; Q1's `dropDuplicatesWithinWatermark("id")` drops the repeats.
+- 2026-12-09: Nightly live baselines run from `scripts/live-baselines.sh` on the host (once at start, then 00:30 UTC), which then restarts `q2-alerts`: Q2 loads baselines only at start (8 Dec decision), and a restart from its checkpoint is safe (FR-016). No change in Q2.
+- 2026-12-09: Going from live back to replay needs `docker compose --profile pipeline down -v`: the streaming jobs' watermarks would be in 2026 and drop every 2025 event. Replay → live needs no reset. Switching is still one setting (SC-007).
 
 ## Open questions
 
 - Star-farm threshold (STA-19, `starFarm.minStarsPerHour`, Omar's `conf/application.conf`): at 50 stars/hour nothing on 12 March is suspicious, although the cheat and executor campaigns are clear at 10 (19 of the top 20). The accounts behind them give 10-49 stars an hour. Proposal: tune on 10-11 March (`AlertsReplayCheck 2025-03-11 --min-stars=N`) and lower it, probably to 10-20, and consider requiring a few stars per alert (e.g. at least 5) before the badge can show, so one star can't make an alert 100% suspicious (the lean4 case). Team to decide.
+
+- Live feed is too thin for alerts (STA-12). On 7–9 Dec GH Archive had about 4,000 events an hour (195,925 in 49 hour files), with about 176 stars and 35 forks an hour across all repos, not the ~15,000 events ERD §2 gives. In 2 live hours the busiest repo reached attention 2 in a 5-minute window, so under `spike.minScore = 10` no alert opens (US8 scenario 1 says windows, top 10 and alerts appear). Options: keep the thresholds and show alerts only in the replay; or a lower live floor for the demo (would need a separate setting, since the replay is tuned at 10). Team to decide. ERD §2's figure should be updated either way.
 
 - LSH scaling test (STA-13): only about 2,756 new repos per hour carry a description in 2025-03-12-15, not ~10k as ERD §7 assumes. The 20k and 100k points need more replayed hours than planned (a full day gives about 66k), or other hours. Reem to decide. Measured on 12 March: 49,990 new repos with a description in the whole day, after dropping bots and duplicates (STA-8).

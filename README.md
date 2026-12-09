@@ -49,6 +49,29 @@ A pipeline service starts only once its code exists; each ticket adds its main c
 | Stop everything | `docker compose --profile pipeline down` |
 | Start over with empty Kafka and MongoDB | `docker compose --profile pipeline down -v` |
 
+### Live mode (today's GitHub activity)
+
+The same pipeline runs on the GH Archive hourly feed. The only setting that changes is the source:
+
+```bash
+# 1. In .env
+STARSTORM_SOURCE=live
+
+# 2. Kafka, MongoDB and the topics, as above
+docker compose up -d
+
+# 3. In its own terminal, left running: baselines from the 2 previous days now, then every night at 00:30 UTC
+#    (it downloads missing files of those days, runs batch-baselines and restarts q2-alerts)
+scripts/live-baselines.sh
+
+# 4. The pipeline, once step 3 has printed "Baselines done"
+docker compose --profile pipeline up -d --build
+```
+
+The producer downloads each new hour into `data/` as soon as GH Archive publishes it (about 5 minutes after the hour ends) and sends it at once, so results run about an hour behind real time. In between, the `status` document shows the last hour sent (`lastFile`), when the next one is expected (`nextFileExpectedAt`) and `delayed: true` once it is 30 minutes late. An hour that never arrives is logged and skipped when a later one is out. After a restart, the producer goes on from the hour after `lastFile`.
+
+Going from live back to replay: start over with `docker compose --profile pipeline down -v`. The streaming jobs' watermarks are then in 2026, so they would drop every 2025 event as late. Going from replay to live needs no reset, though a fresh start keeps the two days' results apart.
+
 ## Settings
 
 All settings are in [`conf/application.conf`](conf/application.conf), loaded with `StarStormConfig.load()`. Any value with a `${?NAME}` line can be overridden by the environment variable `NAME`. For example, put `STARSTORM_REPLAY_SPEED=50` in `.env` and restart the producer. The file is mounted into the containers, so changing it needs no rebuild. Key meanings: [contracts.md](documents/contracts.md#config).
@@ -71,6 +94,7 @@ The producer replays 12 March 2025 at `starstorm.replay.speed` (one GitHub hour 
 ```bash
 STARSTORM_REPLAY_SPEED=50 sbt producer/run                 # Git Bash
 $env:STARSTORM_REPLAY_SPEED=50; sbt producer/run          # PowerShell
+STARSTORM_SOURCE=live sbt producer/run                     # live mode: runs until Ctrl+C
 ```
 
 ## Troubleshooting

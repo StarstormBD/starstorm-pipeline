@@ -6,11 +6,12 @@ import com.mongodb.client.{MongoCollection, MongoDatabase}
 import com.mongodb.client.model.{Filters, ReplaceOptions}
 import org.bson.Document
 
-import starstorm.common.model.StatusDoc
-import starstorm.common.mongo.Collections
+import starstorm.common.model.{SourceName, StatusDoc}
+import starstorm.common.mongo.{Collections, Ids}
 
 /** Writes the one `status` document (contract: [[StatusDoc]]) that the future web badge reads:
-  * source, speed and the GitHub time reached (R9, R13).
+  * source, speed and the GitHub time reached, and in live mode when the next file is expected and whether
+  * it is delayed (R9, R13). Live mode also reads it back at start, to resume after the last hour sent.
   *
   * It gets the database from `ProducerMain`, which owns the producer's single `MongoClient` and closes
   * it. So this class opens and closes nothing itself.
@@ -22,6 +23,14 @@ final class StatusWriter(database: MongoDatabase) {
   /** Replaces the document, or creates it the first time (upsert). Its `_id` is always "producer". */
   def write(status: StatusDoc): Unit =
     collection.replaceOne(Filters.eq("_id", status._id), StatusWriter.toBson(status), new ReplaceOptions().upsert(true))
+
+  /** The last hour fully sent by an earlier live run (`lastFile`), so a restarted live producer goes on
+    * from there. None if there is no status yet or the earlier run was a replay.
+    */
+  def lastLiveFile(): Option[String] =
+    Option(collection.find(Filters.eq("_id", Ids.ProducerStatus)).first())
+      .filter(doc => doc.getString("source") == SourceName.Live)
+      .flatMap(doc => Option(doc.getString("lastFile")))
 }
 
 object StatusWriter {
