@@ -1,11 +1,16 @@
 package starstorm.streaming.windows
 
+import java.time.Instant
+
 import org.apache.spark.sql.{Column, DataFrame, Dataset, Encoder, Encoders}
 import org.apache.spark.sql.catalyst.encoders.ExpressionEncoder
 import org.apache.spark.sql.expressions.{Aggregator, UserDefinedFunction}
 import org.apache.spark.sql.functions._
 
-import starstorm.common.model.{Attention, EnrichReason, EventType, GhEvent, RefType, RepoToEnrich, RepoWindow}
+import starstorm.common.model.{Attention, EnrichReason, EventType, GhEvent, RefType, RepoScore, RepoToEnrich, RepoWindow}
+
+/** One window's top 10s, as stored in `windows` (STA-16). Empty lists: no repo had stars or forks. */
+final case class WindowTop10(windowStart: Instant, top10Approx: Seq[RepoScore], top10Exact: Seq[RepoScore])
 
 /** The counting steps of Q1 (F2), as plain DataFrame functions so the same code runs on a stream (the job)
   * and on a static Dataset (tests). All take cleaned events ([[EventStream.clean]]).
@@ -70,6 +75,21 @@ object WindowCounts {
         col("distinctUsersApprox"),
         col("distinctUsersExact")
       )
+
+  /** STA-16 (R3, FR-004): per window, the exact top 10 and the Count-Min Sketch top 10 ([[Top10]]) of the
+    * repos with attention > 0. Runs on a micro-batch (static Dataset) that holds whole windows; every window
+    * in it gets a row, with empty lists when no repo had stars or forks ("no activity").
+    */
+  def windowTop10(rows: Dataset[RepoWindow], epsilon: Double, delta: Double): Dataset[WindowTop10] = {
+    import rows.sparkSession.implicits._
+    val (width, depth) = (Top10.width(epsilon), Top10.depth(delta))
+    rows
+      .groupByKey(_.windowStart)
+      .mapGroups { (windowStart, inWindow) =>
+        val scores = inWindow.map(w => RepoScore(w.repo, w.attention)).toVector
+        WindowTop10(windowStart, Top10.approx(scores, width, depth), Top10.exact(scores))
+      }
+  }
 
   /** Per window, from all of its [[repoWindows]] rows: `windowStart`, `windowEnd`, `totalEvents` and
     * `eventsByType` across every repo. Runs on a micro-batch (static Dataset) that holds whole windows.

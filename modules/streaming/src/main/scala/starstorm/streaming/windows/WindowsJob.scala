@@ -25,7 +25,8 @@ import starstorm.common.model.RepoWindow
   *
   * Three streaming queries, each with its own checkpoint under `starstorm.streaming.checkpointDir`, so a
   * restart resumes where it stopped without losing or double-counting events (FR-016):
-  *  - `q1-windows`:  per (repo, window) counts, written by [[WindowsSink]]
+  *  - `q1-windows`:  per (repo, window) counts, written by [[WindowsSink]]; with them the window's totals
+  *    and its exact and Count-Min top 10 (STA-16)
   *  - `q1-window-users`: distinct users per window across all repos, HyperLogLog++ and exact (STA-15).
   *    Its own query because it groups by window only, not by (window, repo)
   *  - `q1-new-repos`: [[WindowCounts.newRepoRequests]] straight to Kafka
@@ -69,7 +70,8 @@ object WindowsJob {
       )
       log.info(
         s"Q1 running: ${config.streaming.windowMinutes}-minute windows, ${config.streaming.watermarkMinutes}-minute " +
-          s"watermark, HLL rsd ${config.streaming.distinctUsersRsd}, checkpoints in ${checkpoints.toAbsolutePath}"
+          s"watermark, HLL rsd ${config.streaming.distinctUsersRsd}, Count-Min top 10 ε ${config.streaming.top10Epsilon} " +
+          s"δ ${config.streaming.top10Delta}, checkpoints in ${checkpoints.toAbsolutePath}"
       )
 
       spark.streams.awaitAnyTermination()
