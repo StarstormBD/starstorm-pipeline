@@ -9,12 +9,13 @@ import org.slf4j.LoggerFactory
 
 import starstorm.common.config.StarStormConfig
 import starstorm.common.kafka.Topics
-import starstorm.common.model.{AlertChange, RepoWindow, SpikeRuleName}
+import starstorm.common.model.{GhEvent, RepoWindow, SpikeRuleName}
 import starstorm.common.mongo.Collections
-import starstorm.streaming.windows.WindowsJob
+import starstorm.streaming.windows.{EventStream, WindowsJob}
 
-/** Q2, spike alerts (F4; ERD §6.1, R4; FR-005; US2): `repo-windows` (Q1's final per-repo windows) → spike
-  * rule → alert episodes → MongoDB `alerts`, Kafka `trend-alerts` and `repos-to-enrich`.
+/** Q2, spike alerts (F4; ERD §6.1, R4; FR-005; US2) with the suspicious badge (F11; R11, FR-013, US4):
+  * `repo-windows` (Q1's final per-repo windows) and the stars of `github-events` → spike rule, alert
+  * episodes and star-farm share → MongoDB `alerts`, Kafka `trend-alerts` and `repos-to-enrich`.
   *
   * {{{
   *   sbt "streaming/runMain starstorm.streaming.alerts.AlertsJob"   from the repo root, against localhost
@@ -42,13 +43,13 @@ object AlertsJob {
     val spark  = WindowsJob.session("q2-alerts")
     try {
       val rule     = SpikeRule.fromConfig(config.spike, loadBaselines(spark, config))
-      val episodes = Episodes(rule, config.streaming.windowMinutes, config.spike.closeAfterQuietWindows)
+      val episodes = Episodes(rule, config.streaming.windowMinutes, config.spike.closeAfterQuietWindows, config.starFarm)
       val sink       = new AlertsSink(config)
       val checkpoint = Paths.get(config.streaming.checkpointDir).resolve("q2-alerts")
 
-      val write: (Dataset[AlertChange], Long) => Unit = sink.write
+      val write: (Dataset[AlertUpdate], Long) => Unit = sink.write
       val query = episodes
-        .changes(read(spark, config.kafka.bootstrapServers), WatermarkMinutes)
+        .changes(read(spark, config.kafka.bootstrapServers), readEvents(spark, config.kafka.bootstrapServers), WatermarkMinutes)
         .writeStream
         .queryName("q2-alerts")
         .outputMode("update")
@@ -57,7 +58,8 @@ object AlertsJob {
         .start()
       log.info(
         s"Q2 running: rule ${rule.name} (${describe(config)}), closing after ${config.spike.closeAfterQuietWindows} " +
-          s"quiet windows, $WatermarkMinutes-minute watermark, checkpoint in ${checkpoint.toAbsolutePath}"
+          s"quiet windows, star farms at ${config.starFarm.minStarsPerHour} stars/hour, suspicious above " +
+          s"${config.starFarm.suspiciousShare} share, $WatermarkMinutes-minute watermark, checkpoint in ${checkpoint.toAbsolutePath}"
       )
       query.awaitTermination()
     } finally spark.stop()
@@ -75,6 +77,22 @@ object AlertsJob {
         .format("kafka")
         .option("kafka.bootstrap.servers", bootstrapServers)
         .option("subscribe", Topics.RepoWindows.name)
+        .option("startingOffsets", "earliest")
+        .load()
+    )
+
+  /** `github-events` for the star-farm check (F11), from the earliest offset when there is no checkpoint yet.
+    *
+    * No `maxOffsetsPerTrigger` either, unlike Q1: a window is checked against the stars read so far, so the
+    * stars must never fall behind the windows. They are ahead in practice (Q1 holds each window about 20
+    * minutes). Only the star events are kept ([[Episodes.changes]]), a few percent of all events.
+    */
+  def readEvents(spark: SparkSession, bootstrapServers: String): Dataset[GhEvent] =
+    EventStream.parse(
+      spark.readStream
+        .format("kafka")
+        .option("kafka.bootstrap.servers", bootstrapServers)
+        .option("subscribe", Topics.GithubEvents.name)
         .option("startingOffsets", "earliest")
         .load()
     )
