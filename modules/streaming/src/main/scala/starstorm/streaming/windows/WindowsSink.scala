@@ -20,7 +20,8 @@ import starstorm.common.mongo.{Collections, Ids}
 /** Writes each Q1 micro-batch of final (repo, window) rows ([[WindowCounts.repoWindows]]):
   *
   *  1. `repo_windows` (MongoDB) and `repo-windows` (Kafka, for Q2): the rows with attention > 0
-  *  1. `windows`: `totalEvents` and `eventsByType` per window, across all repos
+  *  1. `windows`: `totalEvents` and `eventsByType` per window across all repos, and the window's exact and
+  *     Count-Min top 10 (STA-16)
   *  1. `repos`: Q1's fields, recomputed from `repo_windows` for the repos in the batch
   *
   * [[writeDistinctUsers]] adds each window's distinct users (STA-15), from Q1's `q1-window-users` query.
@@ -88,18 +89,21 @@ final class WindowsSink(config: StarStormConfig) extends AutoCloseable {
       .option("topic", Topics.RepoWindows.name)
       .save()
 
-  /** Q1's fields of `windows` only ($set): the distinct users (STA-15) and top 10 (STA-16) are added to
-    * the same documents. Returns the window starts written, for the log.
+  /** `windows`: totals per type and the two top 10s (STA-16), with $set, because the distinct users
+    * (STA-15) come from another query ([[writeDistinctUsers]]) into the same documents. Returns the window
+    * starts written, for the log.
     */
   private def writeWindows(batch: Dataset[RepoWindow]): Seq[String] = {
-    val totals = WindowCounts
+    val tops = WindowCounts.windowTop10(batch, config.streaming.top10Epsilon, config.streaming.top10Delta).toDF()
+    val docs = WindowCounts
       .windowTotals(batch)
+      .join(tops, Seq("windowStart"))
       .withColumn("_id", date_format(col("windowStart"), Ids.SparkTimeFormat))
       .persist()
     try {
-      mongoWrite(totals, Collections.Windows, operation = "update")
-      totals.select("_id").collect().map(_.getString(0)).sorted.toSeq
-    } finally totals.unpersist()
+      mongoWrite(docs, Collections.Windows, operation = "update")
+      docs.select("_id").collect().map(_.getString(0)).sorted.toSeq
+    } finally docs.unpersist()
   }
 
   /** STA-15: one micro-batch of [[WindowCounts.windowUsers]] rows (final windows) into `windows`, with $set

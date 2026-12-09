@@ -5,11 +5,11 @@ import scala.collection.mutable.ArrayBuffer
 import org.apache.spark.sql.{DataFrame, Row, SQLContext}
 import org.apache.spark.sql.execution.streaming.MemoryStream
 
-import starstorm.common.model.GhEvent
+import starstorm.common.model.{GhEvent, RepoScore}
 
 import Ev._
 
-/** Q1's per-window distinct users (STA-15). */
+/** Q1's per-window numbers: distinct users (STA-15) and the top 10 (STA-16). */
 class WindowStatsSpec extends SparkSuite {
 
   private def clean(events: Seq[GhEvent]) = {
@@ -44,6 +44,26 @@ class WindowStatsSpec extends SparkSuite {
     val (approx, exact) = users(events: _*)("2025-03-12T15:00:00Z")
     assertEquals(exact, 5000L)
     assert(math.abs(approx - exact).toDouble / exact <= 0.06, s"approx $approx vs exact $exact")
+  }
+
+  test("top 10 per window: both lists in each window; fewer than 10 repos; no stars or forks gives empty lists") {
+    import spark.implicits._
+    val busy = (1 to 12).flatMap(r => (1 to r).map(u => star(s"s$r-$u", f"busy/$r%02d", s"u$u", "15:01:00")))
+    val few  = Seq(star("f1", "few/a", "x", "15:06:00"), fork("f2", "few/b", "y", "15:07:00"))
+    val none = Seq(push("p1", "quiet/a", "z", "15:11:00"))
+    val rows = WindowCounts.repoWindows(clean(busy ++ few ++ none), windowMinutes = 5)
+
+    val tops = WindowCounts.windowTop10(rows, epsilon = 0.001, delta = 0.01).collect().map(t => t.windowStart.toString -> t).toMap
+    assertEquals(tops.keySet, Set("2025-03-12T15:00:00Z", "2025-03-12T15:05:00Z", "2025-03-12T15:10:00Z"))
+
+    val busyTop = tops("2025-03-12T15:00:00Z")
+    assertEquals(busyTop.top10Exact, (12 to 3 by -1).map(r => RepoScore(f"busy/$r%02d", r.toLong)))
+    assertEquals(busyTop.top10Approx, busyTop.top10Exact)
+
+    assertEquals(tops("2025-03-12T15:05:00Z").top10Exact, Seq(RepoScore("few/b", 2L), RepoScore("few/a", 1L)))
+    assertEquals(tops("2025-03-12T15:10:00Z").top10Exact, Seq.empty)
+    assertEquals(tops("2025-03-12T15:10:00Z").top10Approx, Seq.empty)
+    assert(rows.where($"attention" > 0).count() == 14L)
   }
 
   test("distinct users on a stream: one row per window, once the watermark passes it; repeats across batches count once") {

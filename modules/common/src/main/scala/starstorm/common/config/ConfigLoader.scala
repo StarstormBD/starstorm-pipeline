@@ -48,7 +48,9 @@ object ConfigLoader {
         watermarkMinutes = c.getInt("streaming.watermarkMinutes"),
         checkpointDir = c.getString("streaming.checkpointDir"),
         maxRecordsPerBatch = c.getLong("streaming.maxRecordsPerBatch"),
-        distinctUsersRsd = c.getDouble("streaming.distinctUsersRsd")
+        distinctUsersRsd = c.getDouble("streaming.distinctUsersRsd"),
+        top10Epsilon = c.getDouble("streaming.top10Epsilon"),
+        top10Delta = c.getDouble("streaming.top10Delta")
       ),
       spike = SpikeConfig(
         rule = c.getString("spike.rule"),
@@ -101,6 +103,8 @@ object ConfigLoader {
       // Spark's approx_count_distinct refuses an rsd above 0.39; below 0.01 the sketch grows fast for little gain.
       rule(c.streaming.distinctUsersRsd >= 0.001 && c.streaming.distinctUsersRsd <= 0.39,
         "starstorm.streaming.distinctUsersRsd must be in [0.001, 0.39]"),
+      rule(c.streaming.top10Epsilon > 0 && c.streaming.top10Epsilon < 1, "starstorm.streaming.top10Epsilon must be in (0, 1)"),
+      rule(c.streaming.top10Delta > 0 && c.streaming.top10Delta < 1, "starstorm.streaming.top10Delta must be in (0, 1)"),
       oneOf("spike.rule", c.spike.rule, SpikeRuleName.All),
       rule(c.spike.ratio > 0, "starstorm.spike.ratio must be > 0"),
       rule(c.spike.minScore > 0, "starstorm.spike.minScore must be > 0"),
