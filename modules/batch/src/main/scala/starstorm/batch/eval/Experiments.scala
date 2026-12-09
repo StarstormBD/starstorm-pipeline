@@ -18,7 +18,7 @@ object Experiments {
   val All: Seq[Experiment] = Seq(
     HllExperiment,
     CmsTop10Experiment,
-    // StarFarmExperiment,
+    StarFarmExperiment,
     // BloomExperiment,
     // LshExperiment,
   )

@@ -11,7 +11,10 @@ class EpisodesSpec extends SparkSuite {
   private lazy val episodes = Episodes(Rules.baseline(spark, "a/x" -> 2.0), windowMinutes = 5, closeAfterQuietWindows = 3)
 
   /** All changes for repo a/x from these windows, starting with no open alert. */
-  private def run(rows: RepoWindow*): (Option[OpenAlert], Seq[AlertChange]) = episodes.onWindows("a/x", None, rows)
+  private def run(rows: RepoWindow*): (Option[OpenAlert], Seq[AlertChange]) = {
+    val (open, updates) = episodes.onWindows("a/x", None, rows)
+    (open, updates.map(_.change))
+  }
 
   test("US2 scenario 1: the first spiking window opens an alert with repo, window, score and baseline") {
     val (open, changes) = run(Rw("a/x", "15:00", 9), Rw("a/x", "15:05", 12))
@@ -29,7 +32,7 @@ class EpisodesSpec extends SparkSuite {
     assertEquals(changes.map(_.alertId).distinct, Seq("a/x|2025-03-12T15:05:00Z"))
     val last = changes.last
     assertEquals((last.latestScore, last.peakScore, last.status), (20L, 50L, AlertStatus.Active))
-    assertEquals(Episodes.toDoc(last).durationMinutes, 15L) // 15:05 to the end of the 15:15 window
+    assertEquals(Episodes.toDoc(AlertUpdate(last, 0.0)).durationMinutes, 15L) // 15:05 to the end of the 15:15 window
   }
 
   test("US2 scenario 5: 3 windows without a spike close it with start, end, duration and peak") {
@@ -40,7 +43,7 @@ class EpisodesSpec extends SparkSuite {
     assertEquals((closed.change, closed.status), (AlertChangeKind.Closed, AlertStatus.Closed))
     assertEquals((closed.start, closed.end, closed.windowEnd), (at("15:05"), Some(at("15:15")), at("15:30")))
     assertEquals(closed.peakScore, 40L)
-    val doc = Episodes.toDoc(closed)
+    val doc = Episodes.toDoc(AlertUpdate(closed, 0.0))
     assertEquals((doc.durationMinutes, doc.status, doc.end, doc.updatedAt), (10L, AlertStatus.Closed, Some(at("15:15")), at("15:30")))
   }
 
