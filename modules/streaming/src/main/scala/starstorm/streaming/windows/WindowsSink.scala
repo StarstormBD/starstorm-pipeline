@@ -23,6 +23,8 @@ import starstorm.common.mongo.{Collections, Ids}
   *  1. `windows`: `totalEvents` and `eventsByType` per window, across all repos
   *  1. `repos`: Q1's fields, recomputed from `repo_windows` for the repos in the batch
   *
+  * [[writeDistinctUsers]] adds each window's distinct users (STA-15), from Q1's `q1-window-users` query.
+  *
   * Restart-safe (FR-016, N3): if Spark replays a micro-batch after a crash, every MongoDB write gives the
   * same result again. Documents have deterministic `_id`s, and `repos` totals are recomputed from
   * `repo_windows` instead of being added to. Kafka gets at-least-once delivery: a replayed batch can send
@@ -98,6 +100,23 @@ final class WindowsSink(config: StarStormConfig) extends AutoCloseable {
       mongoWrite(totals, Collections.Windows, operation = "update")
       totals.select("_id").collect().map(_.getString(0)).sorted.toSeq
     } finally totals.unpersist()
+  }
+
+  /** STA-15: one micro-batch of [[WindowCounts.windowUsers]] rows (final windows) into `windows`, with $set
+    * so the totals and top 10s written by [[write]] stay. Restart-safe: `_id` is the window start.
+    */
+  def writeDistinctUsers(batch: DataFrame, batchId: Long): Unit = {
+    val docs = batch.withColumn("_id", date_format(col("windowStart"), Ids.SparkTimeFormat)).persist()
+    try {
+      if (!docs.isEmpty) {
+        mongoWrite(docs, Collections.Windows, operation = "update")
+        val rows = docs.select("_id", "distinctUsersApprox", "distinctUsersExact").collect()
+        log.info(
+          s"Batch $batchId distinct users: " +
+            rows.map(r => s"${r.getString(0)} ${r.getLong(1)} approx / ${r.getLong(2)} exact").sorted.mkString(", ")
+        )
+      }
+    } finally docs.unpersist()
   }
 
   /** Recomputes Q1's `repos` fields from all of a repo's `repo_windows` rows, inside MongoDB, and merges

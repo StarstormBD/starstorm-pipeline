@@ -23,9 +23,11 @@ import starstorm.common.model.RepoWindow
   *   docker compose --profile pipeline up -d q1-windows               in Docker (spark-submit)
   * }}}
   *
-  * Two streaming queries, each with its own checkpoint under `starstorm.streaming.checkpointDir`, so a
+  * Three streaming queries, each with its own checkpoint under `starstorm.streaming.checkpointDir`, so a
   * restart resumes where it stopped without losing or double-counting events (FR-016):
   *  - `q1-windows`:  per (repo, window) counts, written by [[WindowsSink]]
+  *  - `q1-window-users`: distinct users per window across all repos, HyperLogLog++ and exact (STA-15).
+  *    Its own query because it groups by window only, not by (window, repo)
   *  - `q1-new-repos`: [[WindowCounts.newRepoRequests]] straight to Kafka
   */
 object WindowsJob {
@@ -54,6 +56,11 @@ object WindowsJob {
         sink,
         checkpoints.resolve("q1-windows").toString
       )
+      val users = startWindowUsers(
+        WindowCounts.windowUsers(events, config.streaming.windowMinutes, config.streaming.distinctUsersRsd),
+        sink,
+        checkpoints.resolve("q1-window-users").toString
+      )
       val newRepos = startEnrichRequests(
         WindowCounts.newRepoRequests(events).toDF(),
         "q1-new-repos",
@@ -62,11 +69,11 @@ object WindowsJob {
       )
       log.info(
         s"Q1 running: ${config.streaming.windowMinutes}-minute windows, ${config.streaming.watermarkMinutes}-minute " +
-          s"watermark, checkpoints in ${checkpoints.toAbsolutePath}"
+          s"watermark, HLL rsd ${config.streaming.distinctUsersRsd}, checkpoints in ${checkpoints.toAbsolutePath}"
       )
 
       spark.streams.awaitAnyTermination()
-      Seq(windows, newRepos).foreach(_.exception.foreach(e => throw e))
+      Seq(windows, users, newRepos).foreach(_.exception.foreach(e => throw e))
     } finally {
       sink.close()
       spark.stop()
@@ -95,6 +102,16 @@ object WindowsJob {
     val write: (Dataset[RepoWindow], Long) => Unit = sink.write
     rows.writeStream
       .queryName("q1-windows")
+      .outputMode("append")
+      .option("checkpointLocation", checkpoint)
+      .foreachBatch(write)
+      .start()
+  }
+
+  def startWindowUsers(rows: DataFrame, sink: WindowsSink, checkpoint: String): StreamingQuery = {
+    val write: (DataFrame, Long) => Unit = sink.writeDistinctUsers
+    rows.writeStream
+      .queryName("q1-window-users")
       .outputMode("append")
       .option("checkpointLocation", checkpoint)
       .foreachBatch(write)

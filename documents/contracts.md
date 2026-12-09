@@ -285,6 +285,7 @@ All settings are under `starstorm` in [`conf/application.conf`](../conf/applicat
 | `replay.date`, `replay.speed`, `replay.dataDir` | `2025-03-12`, 10 (1–50), `data` | producer |
 | `kafka.bootstrapServers`, `mongo.uri`, `mongo.database` | `localhost:9092`, `mongodb://localhost:27017`, `starstorm` (in Docker: `kafka:29092`, `mongodb://mongo:27017`) | all |
 | `streaming.windowMinutes`, `streaming.watermarkMinutes`, `streaming.checkpointDir`, `streaming.maxRecordsPerBatch` | 5, 10, `checkpoints`, 100,000 | Q1, Q2, Q3 |
+| `streaming.distinctUsersRsd` | 0.02 | Q1 (STA-15) |
 | `spike.rule` | `baseline` or `fixed` | Q2 |
 | `spike.ratio`, `spike.minScore`, `spike.fixedMinScore`, `spike.closeAfterQuietWindows` | 5, 10, 20, 3 | Q2 |
 | `attention.windowMinutes`, `attention.slideMinutes`, `attention.enrichThreshold` | 60, 5, 10 | Q3 |
