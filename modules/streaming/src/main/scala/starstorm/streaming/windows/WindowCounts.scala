@@ -46,6 +46,31 @@ object WindowCounts {
   def distinctUsers(eventType: String): Column =
     size(collect_set(when(col("eventType") === eventType, col("actor")))).cast("long")
 
+  /** STA-15: HyperLogLog++ estimate of the distinct users (`approx_count_distinct`), with relative standard
+    * deviation `rsd`. In a streaming aggregation its state is one fixed-size sketch per window.
+    */
+  def usersApprox(rsd: Double): Column = approx_count_distinct(col("actor"), rsd)
+
+  /** STA-15: the exact number of distinct users, for the comparison. `countDistinct` isn't allowed in a
+    * streaming aggregation, so it is the size of the set of logins (which the state then holds in full).
+    */
+  val usersExact: Column = size(collect_set(col("actor"))).cast("long")
+
+  /** STA-15 (R2, FR-003): per `windowMinutes` window of event time, the distinct active users across all
+    * repos (one number per window, not per repo), approximate and exact: `windowStart`, `windowEnd`,
+    * `distinctUsersApprox`, `distinctUsersExact`. One row per window, emitted once the watermark passes its end.
+    */
+  def windowUsers(events: Dataset[GhEvent], windowMinutes: Int, rsd: Double): DataFrame =
+    events
+      .groupBy(window(col("createdAt"), s"$windowMinutes minutes"))
+      .agg(usersApprox(rsd).as("distinctUsersApprox"), usersExact.as("distinctUsersExact"))
+      .select(
+        col("window.start").as("windowStart"),
+        col("window.end").as("windowEnd"),
+        col("distinctUsersApprox"),
+        col("distinctUsersExact")
+      )
+
   /** Per window, from all of its [[repoWindows]] rows: `windowStart`, `windowEnd`, `totalEvents` and
     * `eventsByType` across every repo. Runs on a micro-batch (static Dataset) that holds whole windows.
     */
