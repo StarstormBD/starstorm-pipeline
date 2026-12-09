@@ -10,12 +10,16 @@ trait Clock {
   def nanoTime(): Long
 
   def sleepNanos(nanos: Long): Unit
+
+  /** The current date and time (UTC). Live mode uses it to know which GH Archive hour is due. */
+  def now(): Instant
 }
 
 /** The real clock. `nanoTime` is monotonic: it never jumps when the computer's time is changed. */
 object SystemClock extends Clock {
   override def nanoTime(): Long = System.nanoTime()
   override def sleepNanos(nanos: Long): Unit = if (nanos > 0) TimeUnit.NANOSECONDS.sleep(nanos)
+  override def now(): Instant = Instant.now()
 }
 
 /** Decides when each event is sent so that GitHub time runs `speed` times faster than real time (US8).

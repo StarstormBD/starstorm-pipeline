@@ -27,9 +27,9 @@ class PacerSpec extends munit.FunSuite {
     val clock = new FakeClock
     val pacer = new Pacer(midnight, 50, clock)
     assertEquals(pacer.waitFor(midnight.plusSeconds(50)), 0L) // due 1 s after start
-    assertEquals(clock.now, 1000000000L)
+    assertEquals(clock.nanos, 1000000000L)
     assertEquals(pacer.waitFor(midnight.plusSeconds(50)), 0L)
-    assertEquals(clock.now, 1000000000L)
+    assertEquals(clock.nanos, 1000000000L)
   }
 
   test("when behind, waitFor does not sleep and reports how late it is") {
@@ -37,7 +37,7 @@ class PacerSpec extends munit.FunSuite {
     val pacer = new Pacer(midnight, 50, clock)
     clock.advanceSeconds(6) // e.g. a slow send
     assertEquals(pacer.waitFor(midnight.plusSeconds(100)), 4000000000L) // was due at 2 s
-    assertEquals(clock.now, 6000000000L)
+    assertEquals(clock.nanos, 6000000000L)
   }
 
   test("speed must be at least 1") {

@@ -13,27 +13,33 @@ import starstorm.producer.source.EventSink
 
 /** Where the producer's events go: each event to Kafka, and now and then the `status` document.
   *
-  * The status is written at start, every 5 s of wall time, after each hour file (once Kafka has stored
-  * all its events, so `lastFile` really means "fully published"), and when the producer stops.
+  * The status is written at start, every 5 s of wall time while events are sent, after each hour file
+  * (once Kafka has stored all its events, so `lastFile` really means "fully published"), in live mode about
+  * once a minute while waiting for the next file, and when the producer stops.
   *
-  * @param source "replay" or "live" ([[starstorm.common.model.SourceName]])
-  * @param speed  the replay speed; None in live mode
+  * @param source          "replay" or "live" ([[starstorm.common.model.SourceName]])
+  * @param speed           the replay speed; None in live mode
+  * @param initialLastFile live mode after a restart: the last hour the earlier run sent, kept in the status
+  *                        until this run finishes an hour
   */
 final class ProducerSink(
     publisher: KafkaPublisher,
     status: StatusWriter,
     source: String,
     speed: Option[Int],
+    initialLastFile: Option[String] = None,
     statusEveryNanos: Long = TimeUnit.SECONDS.toNanos(5)
 ) extends EventSink {
 
   private val log = LoggerFactory.getLogger(getClass)
 
   // @volatile: also read by the shutdown hook, which runs on another thread.
-  @volatile private var githubTime: Option[Instant] = None
-  @volatile private var lastFile: Option[String]    = None
-  @volatile private var sent                        = 0L
-  private var lastStatusAt                          = System.nanoTime()
+  @volatile private var githubTime: Option[Instant]         = None
+  @volatile private var lastFile: Option[String]            = initialLastFile
+  @volatile private var nextFileExpectedAt: Option[Instant] = None
+  @volatile private var delayed                             = false
+  @volatile private var sent                                = 0L
+  private var lastStatusAt                                  = System.nanoTime()
 
   /** Events passed to Kafka so far. */
   def eventsSent: Long = sent
@@ -53,6 +59,13 @@ final class ProducerSink(
   override def fileDone(file: String): Unit = {
     publisher.flush() // every event of the file is now stored by Kafka
     lastFile = Some(file)
+    delayed = false   // this file is no longer late; the live source then reports the next one
+    writeStatus()
+  }
+
+  override def waiting(nextFile: String, expectedAt: Instant, delayed: Boolean): Unit = {
+    nextFileExpectedAt = Some(expectedAt)
+    this.delayed = delayed
     writeStatus()
   }
 
@@ -70,8 +83,8 @@ final class ProducerSink(
       speed = speed,
       githubTime = githubTime,
       lastFile = lastFile,
-      nextFileExpectedAt = None, // live mode only (STA-12)
-      delayed = false,           // live mode only (STA-12)
+      nextFileExpectedAt = nextFileExpectedAt, // live mode only
+      delayed = delayed,                       // live mode only
       updatedAt = Instant.now()
     )
 }
