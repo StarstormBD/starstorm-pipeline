@@ -106,6 +106,9 @@ object EvalRunner {
       if (e.settings.size < Experiment.MinSettings)
         log.warn(s"$name has ${e.settings.size} settings; FR-010 needs at least ${Experiment.MinSettings}")
       attempt(name) {
+        val prepareStarted = System.nanoTime()
+        e.prepare(ctx) // shared by both sides, not timed
+        log.info(s"$name prepared in ${math.round((System.nanoTime() - prepareStarted) / 1e6)} ms (not counted)")
         val (exact, exactMs) = timed(repeats)(e.exact(ctx))
         requireMemory(exact.memoryBytes, "exact")
         log.info(s"$name exact: ${bytes(exact.memoryBytes)}, $exactMs ms")

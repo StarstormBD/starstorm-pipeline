@@ -106,6 +106,30 @@ class EvalChartsSpec extends munit.FunSuite {
     assert(md.indexOf("rsd=0.05") < md.indexOf("rsd=0.02") && md.indexOf("rsd=0.02") < md.indexOf("rsd=0.01"))
   }
 
+  test("extra measures: statistics and shares in the error's unit, counts and sizes as plain numbers") {
+    import ErrorMetric._
+    // Bloom (a rate): the filter's facts are counts, its expected rate a percentage
+    assertEquals(EvalCharts.extraValue(FalsePositiveRate, "bits", 479296), "479296")
+    assertEquals(EvalCharts.extraValue(FalsePositiveRate, "false_negatives", 0), "0")
+    assertEquals(EvalCharts.extraValue(FalsePositiveRate, "expected_fpp", 0.0100284), "1.00%")
+    // HLL: statistics and the within-2% share as percentages, even at 100%
+    assertEquals(EvalCharts.extraValue(RelativeError, "p95", 0.0289), "2.89%")
+    assertEquals(EvalCharts.extraValue(RelativeError, "within2pct", 1.0), "100%")
+    assertEquals(EvalCharts.extraValue(RelativeError, "n", 285), "285")
+    // star farms: misclassified accounts are a count, not 400%
+    assertEquals(EvalCharts.extraValue(CountError, "misclassified", 4), "4")
+    // top 10 (not a percentage): the lowest overlap in its unit, a share as a plain number
+    assertEquals(EvalCharts.extraValue(Top10Overlap, "min", 7), "7.00")
+    assertEquals(EvalCharts.extraValue(Top10Overlap, "atLeast9", 0.9166667), "0.917")
+  }
+
+  test("error values under 1% keep 3 significant digits, so 0.996% doesn't read as 1.00%") {
+    assertEquals(EvalCharts.value(ErrorMetric.FalsePositiveRate, 0.009956662), "0.996%")
+    assertEquals(EvalCharts.value(ErrorMetric.FalsePositiveRate, 0.000918788), "0.0919%")
+    assertEquals(EvalCharts.value(ErrorMetric.RelativeError, 0.0158), "1.58%")
+    assertEquals(EvalCharts.value(ErrorMetric.RelativeError, 0.0048), "0.480%")
+  }
+
   test("write: an SVG per structure and accuracy.md") {
     val dir   = TempDir()
     val files = EvalCharts.write(dir, "2025-03-12", hll :+ doc(Structure.Bloom, Map("fpp" -> 0.01), 0.01, 100))

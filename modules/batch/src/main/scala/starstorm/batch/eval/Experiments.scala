@@ -19,7 +19,7 @@ object Experiments {
     HllExperiment,
     CmsTop10Experiment,
     StarFarmExperiment,
-    // BloomExperiment,
+    BloomExperiment,
     // LshExperiment,
   )
 }

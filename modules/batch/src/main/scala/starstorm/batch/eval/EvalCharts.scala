@@ -92,14 +92,30 @@ object EvalCharts {
     case _                        => 0.0
   }
 
-  /** An error value as shown: "1.58%", "84.0%", "100%" or "9.60". */
+  /** An error value as shown: "1.58%", "84.0%", "100%", "9.60"; under 1% with 3 significant digits ("0.996%",
+    * "0.0919%"), so a rate just under a 1% target doesn't read as "1.00%".
+    */
   def value(metric: String, v: Double): String =
     if (Percent(metric)) {
       val pct = v * 100
       if (pct == 0 || pct == 100) s"${pct.toLong}%"
       else if (math.abs(pct) >= 10) "%.1f%%".formatLocal(Locale.ROOT, pct)
-      else "%.2f%%".formatLocal(Locale.ROOT, pct)
+      else if (math.abs(pct) >= 1) "%.2f%%".formatLocal(Locale.ROOT, pct)
+      else "%.3g%%".formatLocal(Locale.ROOT, pct)
     } else "%.2f".formatLocal(Locale.ROOT, v)
+
+  /** Extra measures given in the error's own unit: summary statistics of the per-item errors. */
+  private val SummaryStats = Set("p50", "p95", "max", "min")
+
+  /** An extra measure as shown. In the error's unit ([[value]]): the summary statistics (p50, p95, max, min)
+    * and shares or rates, named so by ending in "pct", "rate" or "fpp" ("within2pct 82.0%", "expected_fpp
+    * 1.00%"). Anything else is a plain number: counts and sizes ("n 285", "bits 479296", "misclassified 0"),
+    * and shares of a metric that isn't a percentage ("atLeast9 0.917").
+    */
+  def extraValue(metric: String, key: String, v: Double): String =
+    if (SummaryStats(key) || Seq("pct", "rate", "fpp").exists(key.toLowerCase(Locale.ROOT).endsWith)) value(metric, v)
+    else if (v == math.rint(v)) EvalRunner.number(v)
+    else "%.3g".formatLocal(Locale.ROOT, v)
 
   // ---------------------------------------------------------------------------------------------
   // Table
@@ -119,10 +135,7 @@ object EvalCharts {
       sb ++= "| Setting | Error | Other measures | Approx. memory | Approx. time | Exact memory | Exact time |\n"
       sb ++= "|---|---:|---|---:|---:|---:|---:|\n"
       runs.sortBy(_.approx.memoryBytes).foreach { d =>
-        val other = d.extraMetrics.toSeq.sortBy(_._1).map {
-          case ("n", v) => s"n ${EvalRunner.number(v)}"
-          case (k, v)   => s"$k ${value(metric, v)}"
-        }.mkString(", ")
+        val other = d.extraMetrics.toSeq.sortBy(_._1).map { case (k, v) => s"$k ${extraValue(metric, k, v)}" }.mkString(", ")
         sb ++= s"| ${EvalRunner.setting(sortedParams(d))} | ${value(metric, d.error)} | $other | " +
           s"${EvalRunner.bytes(d.approx.memoryBytes)} | ${d.approx.timeMs} ms | " +
           s"${EvalRunner.bytes(d.exact.memoryBytes)} | ${d.exact.timeMs} ms |\n"

@@ -50,6 +50,13 @@ trait Experiment {
     */
   def settings: Seq[Map[String, Double]]
 
+  /** Work both sides start from but that belongs to neither, e.g. collecting the keys a filter is built from.
+    * [[EvalRunner]] calls it once, before [[exact]], and doesn't time it (like reading the day's files).
+    * Keep the result with [[EvalContext.memo]] and read it there in [[exact]] and [[approx]]. Default:
+    * nothing; most experiments time their Spark job on both sides instead.
+    */
+  def prepare(ctx: EvalContext): Unit = ()
+
   /** The exact answer and the memory it needs. Run once per experiment; every setting is compared with it. */
   def exact(ctx: EvalContext): Measured[Answer]
 
