@@ -292,7 +292,7 @@ All settings are under `starstorm` in [`conf/application.conf`](../conf/applicat
 | `spike.ratio`, `spike.minScore`, `spike.fixedMinScore`, `spike.closeAfterQuietWindows` | 5, 10, 20, 3 | Q2 |
 | `attention.windowMinutes`, `attention.slideMinutes`, `attention.enrichThreshold` | 60, 5, 10 | Q3 |
 | `starFarm.minStarsPerHour`, `starFarm.suspiciousShare` | 50, 0.5 | Q2 |
-| `enrich.checker` | `exact` until STA-22, then `bloom` | enricher |
+| `enrich.checker` | `bloom` (since STA-22) or `exact` | enricher |
 | `enrich.bloomExpectedRepos`, `enrich.bloomFpp` | 50,000, 0.01 | enricher |
 | `github.tokens` | from `.env` | enricher |
 | `llm.provider`, `llm.model`, `llm.apiKey` | `noop` until a Groq model is chosen (ERD §10), then `groq`; key from `.env` | explainer |
@@ -311,8 +311,8 @@ trait EnrichedRepos {
 ```
 
 - `true` means "probably". A Bloom filter can wrongly say yes but never wrongly no, so confirm with `repos.enrichStatus` before skipping.
-- On startup, build it from the repos already `fetched` or `not_found`.
-- `ExactEnrichedRepos` (a hash set) is ready now. `BloomEnrichedRepos` comes with STA-22, and switching is `enrich.checker = bloom`.
+- On startup, build it with `EnrichedRepos.load(database, config.enrich)`: the checker `enrich.checker` names, holding every repo of `repos` already `fetched` or `not_found` (names streamed from MongoDB, only `_id` read). Its `toString` is a line for the log.
+- Two implementations, both in `common/enrich/EnrichedRepos.scala`: `BloomEnrichedRepos` (Spark's `util.sketch.BloomFilter`, sized by `enrich.bloomExpectedRepos` and `enrich.bloomFpp`; the default since STA-22) and `ExactEnrichedRepos` (a hash set, `enrich.checker = exact`). `EnrichedRepos.create(config.enrich, names)` builds either from a list of names.
 
 ## Changing a contract
 

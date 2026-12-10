@@ -38,13 +38,22 @@ final class EvalContext(val spark: SparkSession, val config: StarStormConfig, va
     */
   lazy val events: Dataset[GhEvent] = cached("cleaned", EventStream.clean(thisDay, watermarkMinutes = 0))
 
-  /** Frees the cached events. */
+  /** The value kept under `key`, computing it the first time (e.g. in [[Experiment.prepare]]). Lets an
+    * experiment keep what it prepared with the day it belongs to; [[release]] drops it.
+    */
+  def memo[A](key: String)(compute: => A): A = synchronized {
+    memos.getOrElseUpdate(key, compute).asInstanceOf[A]
+  }
+
+  /** Frees the cached events and the [[memo]] values. */
   def release(): Unit = synchronized {
     loaded.foreach(_.unpersist())
     loaded = Nil
+    memos.clear()
   }
 
   private var loaded: List[Dataset[GhEvent]] = Nil
+  private val memos                          = scala.collection.mutable.Map.empty[String, Any]
 
   /** Only events with a time inside the day (UTC): an hour file can hold a few from just before or after it. */
   private lazy val thisDay: Dataset[GhEvent] = {

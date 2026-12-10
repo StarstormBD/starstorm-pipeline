@@ -82,22 +82,28 @@ lazy val httpDeps = Seq(
   "com.softwaremill.sttp.client3" %% "circe" % sttpVersion
 )
 
+// Unit tests (`sbt <module>/test`). Optional per module (constitution VI); add `libraryDependencies += munit` to use it.
+val munit = "org.scalameta" %% "munit" % "1.0.3" % Test
+
 // Shared contracts (documents/contracts.md): messages, documents, topic and collection names,
 // config shape and loader, JSON codecs, EnrichedRepos. Every other module depends on it.
+// EnrichedRepos (STA-22) needs Spark's Bloom filter (spark-sketch: plain Java, only spark-tags with it;
+// in the Spark jars it is the same 3.5.5 jar the image has) and the MongoDB driver to rebuild it from
+// `repos` at startup (5.1.4, inside the [5.1.1, 5.1.99) range the Mongo Spark connector asks for).
 lazy val common = (project in file("modules/common"))
   .disablePlugins(AssemblyPlugin)
   .settings(
     name := "common",
     libraryDependencies ++= Seq(
-      "com.typesafe" % "config"        % "1.4.3",
-      "io.circe"    %% "circe-core"    % circeVersion,
-      "io.circe"    %% "circe-generic" % circeVersion,
-      "io.circe"    %% "circe-parser"  % circeVersion
+      "com.typesafe"      % "config"              % "1.4.3",
+      "io.circe"         %% "circe-core"          % circeVersion,
+      "io.circe"         %% "circe-generic"       % circeVersion,
+      "io.circe"         %% "circe-parser"        % circeVersion,
+      "org.apache.spark" %% "spark-sketch"        % sparkVersion,
+      "org.mongodb"       % "mongodb-driver-sync" % mongoDriverVersion,
+      munit
     )
   )
-
-// Unit tests (`sbt <module>/test`). Optional per module (constitution VI); add `libraryDependencies += munit` to use it.
-val munit = "org.scalameta" %% "munit" % "1.0.3" % Test
 
 // F1, F13: GH Archive (replay or live) -> github-events. Owner: Omar.
 lazy val producer = (project in file("modules/producer"))

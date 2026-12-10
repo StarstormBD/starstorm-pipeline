@@ -59,6 +59,31 @@ class EvalRunnerSpec extends SparkSuite {
     assertEquals(fake.memoryReads, 4) // 1 exact + 3 settings, not one per repeat
   }
 
+  test("prepare runs once, before the exact side, and counts in neither side's time") {
+    val calls = mutable.Buffer.empty[String]
+    val fake = new FakeExperiment() {
+      override def prepare(ctx: EvalContext): Unit = {
+        calls += "prepare"
+        ctx.memo("fake.keys")(Thread.sleep(400))
+      }
+      override def exact(ctx: EvalContext): Measured[Long] = { calls += "exact"; super.exact(ctx) }
+    }
+    val (report, stored) = run(Seq(fake), repeats = 3)
+    assertEquals(report.failures, Nil)
+    assertEquals(calls.toList, Seq("prepare", "exact", "exact", "exact"))
+    stored.foreach(d => assert(d.exact.timeMs < 400 && d.approx.timeMs < 400, d.toString))
+  }
+
+  test("memo keeps a value per context until release") {
+    val ctx   = context()
+    var calls = 0
+    assertEquals(ctx.memo("k") { calls += 1; "v" }, "v")
+    assertEquals(ctx.memo("k") { calls += 1; "other" }, "v")
+    assertEquals(calls, 1)
+    ctx.release()
+    assertEquals(ctx.memo("k") { calls += 1; "after" }, "after")
+  }
+
   test("a failing setting is reported; the other settings and experiments still run") {
     val broken           = new FakeExperiment(failApproxAt = Some(2.0))
     val other            = new FakeExperiment(structure = Structure.Bloom)

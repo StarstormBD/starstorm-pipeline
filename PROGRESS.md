@@ -1,6 +1,6 @@
 # Progress
 
-Last updated: 2026-12-09 by Omar
+Last updated: 2026-12-10 by Omar
 
 **Current phase: Build.** Contracts (STA-5) and the stack (STA-6) are ready, so feature tickets can start. GitHub housekeeping (default branch, CODEOWNERS) is still open.
 
@@ -20,7 +20,7 @@ Last updated: 2026-12-09 by Omar
 | Area | Owner | Status |
 |---|---|---|
 | Setup: repo, branches, folders, documents | Omar | In progress |
-| A. Ingestion and platform (Kafka, docker-compose, producer, live mode, insights, accuracy tool, Bloom filter) | Omar | In progress: contracts, stack, replay producer (STA-7), live mode (STA-12) and the accuracy tool's runner (STA-11) done; STA-11 is complete when each structure's experiment is in; next STA-22 Bloom filter |
+| A. Ingestion and platform (Kafka, docker-compose, producer, live mode, insights, accuracy tool, Bloom filter) | Omar | In progress: contracts, stack, replay producer (STA-7), live mode (STA-12), the accuracy tool's runner (STA-11) and the Bloom filter (STA-22, `feature/sta-22-bloom-filter`, not merged yet) done; STA-11 is complete when each structure's experiment is in |
 | B. Streaming counts (windows, HLL, CMS top 10, attention score) | Ahmed | Q1 window counts (STA-8), Q3 attention score (STA-17), HyperLogLog distinct users (STA-15) and Count-Min top 10 (STA-16) done |
 | C. Alerts (baselines, alert episodes, star-farm CMS, LLM explainer) | Remaa | In progress: baselines (STA-9, PR #7) and alert episodes (STA-18, PR #8) done; star-farm CMS and suspicious badge (STA-19) in review; next STA-20 LLM explainer |
 | D. Enrichment and similarity (enricher, embeddings, LSH, similar repos) | Reem | In progress: F12 core (embeddings, LSH, `repos` writes) done on `feature/F12-embedder-lsh`, not merged yet; next F6 GitHub client and `EnricherMain` (integration) |
@@ -151,6 +151,27 @@ Last updated: 2026-12-09 by Omar
   - hour 18 was already in `data/` and sent from there. Hour 19 was asked for at 20:05:00, not out yet (GH Archive: 20:05:03), asked again at 20:06:00, downloaded and sent (3,288 events in 0.3 s)
   - `github-events` 6,496 = both files' lines minus the 1 bad line. Q1: all 21 closed windows (18:00–19:40) identical to the recount (events per type, distinct users; `repo_windows` rows and attention per window); 295 `repo_windows` rows = 295 `repo-windows` messages; top 10 filled in every window, approximate equal to exact in all 21. The last 3 windows (19:45–19:55) stay open until hour 20 arrives
   - Q2 and Q3 ran on live data with 0 alerts and 0 attention requests. That is right for this data: the busiest repo-window has attention 2 (alert floor `spike.minScore` 10), the busiest repo-hour 4 (`microsoft/vscode`; Q3 threshold 10), and the highest live baseline is 0.23 per window. See Open questions
+- 2026-12-10: STA-22 done (branch `feature/sta-22-bloom-filter`, not merged yet): the enricher's "already enriched?" Bloom filter.
+  - `common/enrich/EnrichedRepos.scala`: `BloomEnrichedRepos` (Spark's `util.sketch.BloomFilter`, sized by `enrich.bloomExpectedRepos` and `enrich.bloomFpp`), `EnrichedRepos.create` (picks by `enrich.checker`) and `EnrichedRepos.load(database, config.enrich)`, which rebuilds the checker at startup from the `repos` already `fetched` or `not_found` (names streamed, only `_id` read). `enrich.checker` is now `bloom` in `conf/application.conf`; contracts.md updated.
+  - `build.sbt`: `common` gets `spark-sketch` 3.5.5, `mongodb-driver-sync` 5.1.4 (the version `batch` already resolved) and munit.
+  - Accuracy tool: `BloomExperiment` in `batch/eval`, added to `Experiments.All`; `Experiment.prepare` (untimed, run once before the exact side) and `EvalContext.memo`.
+  - Tests: 8 in `sbt common/test` (US3 scenario 2 at the checker level, restart, 0 false negatives and about 1% false positives at 50k names, Spark's sizing, `load` against MongoDB: 2 skipped without one), 6 for the experiment and 2 for `prepare`/`memo`.
+
+  Accuracy runs on 12 March (host, `sbt "batch/runMain starstorm.batch.eval.EvalRunner bloom"`, local MongoDB, time = median of 3). The filter is filled to its design load: the day's first 50,000 distinct repos (by first event) are the members; all 903,298 repos of the day are then asked about, so 853,298 are known absent. An independent recount of the raw files with zcat/gawk (no project code) gives the same 903,298 repos with a non-bot event (6,005,191 lines, 1,361,043 bot events).
+
+  | fpp (n = 50,000) | false-positive rate | false negatives | bits / hashes | approx memory | exact memory | approx / exact time |
+  |---|---|---|---|---|---|---|
+  | 0.05 | 5.001% | 0 | 311,808 / 4 | 38.2 KB | 3.6 MB | 117 / 183 ms |
+  | 0.01 (config) | 0.996% | 0 | 479,296 / 7 | 58.6 KB | 3.6 MB | 197 / 183 ms |
+  | 0.001 | 0.092% | 0 | 718,912 / 10 | 87.9 KB | 3.6 MB | 145 / 183 ms |
+
+  For the report: we size the filter for n = 50,000 repos at p = 1%. On 12 March the enricher fetches at most about 870 distinct repos (679 reach attention 10 in Q3, 191 are alerted), so 50,000 covers about two months at the replay's rate before the filter reaches its design load, and far longer at live 2026 rates. Even filled to that load, 0.996% of absent repos are wrongly reported as enriched (SC-003: ≤ 1%), with 58.6 KB against 3.6 MB for a hash set of the same 50,000 names (62 times smaller). There were no false negatives in any run, so no repo is ever skipped wrongly; a false positive only costs one `repos.enrichStatus` lookup. 0.1% would take 50% more memory to save lookups that are already cheap; 5% misses SC-003. The filter is not faster than the hash set (building it and asking about all 903,298 repos takes 117–197 ms, against 183 ms), since each lookup hashes the name 4–10 times; the gain is memory, and it stays the same however many repos the pipeline has seen.
+
+  Checked in Docker (`batch-eval`, spark-submit in the Spark 3.5.5 image, default 1 GB driver, scratch database; in Git Bash with `MSYS_NO_PATHCONV=1`): exit 0 in 4 min 11 s (events loaded in 162 s, keys collected in 16 s more, both not counted). The same 3 documents as on the host: identical false-positive rates, 0 false negatives, 853,298 negatives and memory; stored types as in contracts.md. Only the times differ: exact 78 ms, approx 115–179 ms. The report should give the times of one environment (the full `batch-eval` run).
+
+  `EvalCharts` wrote `bloom.svg` (rendered and checked by eye: the 3 settings from 5% at 38 KB to 0.09% at 88 KB, the exact answer at 3.6 MB) and the table. Two fixes to the table on the way: extra measures were all shown in the error's unit, so counts read as percentages (`hashes 700.0%`; also the star-farm `misclassified` and `exact_farms`). Now p50, p95, max, min and names ending in `pct`, `rate` or `fpp` use the error's unit and everything else is a plain number. Error values under 1% are shown with 3 significant digits (0.996%, no longer "1.00%"). 2 new tests (`sbt batch/test`: 54 pass).
+
+  Not checked yet: US3 scenario 2 end to end needs Reem's `EnricherMain`.
 
 ## Next
 
@@ -169,7 +190,9 @@ Last updated: 2026-12-09 by Omar
 - [ ] Omar: review the shared files changed for STA-15 and STA-16 (`streaming.distinctUsersRsd`, `streaming.top10Epsilon`, `streaming.top10Delta` in `conf/application.conf`, `StreamingConfig`, `ConfigLoader`, contracts.md) and `HllExperiment` and `CmsTop10Experiment` in `batch/eval`
 - [ ] Tell Ahmed (Q3) and Reem (enricher): Q2 now sends `repos-to-enrich` requests with reason `alert`, one per opened alert
 - [ ] Tell Remaa: in live mode `scripts/live-baselines.sh` reruns the baselines every night at 00:30 UTC and then restarts `q2-alerts`, since Q2 loads baselines only at start (STA-12). Nothing to change in Q2
-- [ ] Each structure owner (STA-11, F8): write one `Experiment` in `modules/batch/.../eval/` with 3+ settings and add it to `Experiments.All`, in your own PR. Copy `ExampleExperiment` (tests). Ahmed: `hll` (STA-15) and `cms_top10` (STA-16), both done; Remaa: `cms_star_farm` (STA-19); Omar: `bloom` (STA-22); Reem: `lsh` (STA-13). Try yours alone with `sbt "batch/runMain starstorm.batch.eval.EvalRunner <structure> --repeats=1"`
+- [ ] Reem (integration): in `EnricherMain`, build the checker with `EnrichedRepos.load(database, config.enrich)` (STA-22; `enrich.checker` is now `bloom`) and log its `toString`; call `add` once a repo is `fetched` or `not_found`; on `mightContain == true`, confirm with `repos.enrichStatus` before skipping
+- [ ] Everyone, after pulling STA-22: run `sbt clean assembly` once. sbt-assembly 2.3.0 doesn't notice a dependency that arrives through `common` (here `spark-sketch`) and reuses its old list: the enricher jar would miss `BloomFilter` and fail at startup. A clean build includes it
+- [ ] Each structure owner (STA-11, F8): write one `Experiment` in `modules/batch/.../eval/` with 3+ settings and add it to `Experiments.All`, in your own PR. Copy `ExampleExperiment` (tests). Ahmed: `hll` (STA-15) and `cms_top10` (STA-16), both done; Remaa: `cms_star_farm` (STA-19), done; Omar: `bloom` (STA-22), done; Reem: `lsh` (STA-13). Try yours alone with `sbt "batch/runMain starstorm.batch.eval.EvalRunner <structure> --repeats=1"`
 - [ ] Omar, after the 12 March replay with all experiments in: `docker compose --profile batch run --rm batch-eval`, then `sbt "batch/runMain starstorm.batch.eval.EvalCharts"`; check US5 scenario 1 (3+ settings per structure) and put the charts in the report
 
 ## Decisions
@@ -230,6 +253,9 @@ Last updated: 2026-12-09 by Omar
 - 2026-12-09: A restarted live producer reads `status.lastFile` and goes on with the next hour, if that is less than 24 hours old; otherwise it starts with the hour that ended most recently. An hour cut short by a crash is sent again whole; Q1's `dropDuplicatesWithinWatermark("id")` drops the repeats.
 - 2026-12-09: Nightly live baselines run from `scripts/live-baselines.sh` on the host (once at start, then 00:30 UTC), which then restarts `q2-alerts`: Q2 loads baselines only at start (8 Dec decision), and a restart from its checkpoint is safe (FR-016). No change in Q2.
 - 2026-12-09: Going from live back to replay needs `docker compose --profile pipeline down -v`: the streaming jobs' watermarks would be in 2026 and drop every 2025 event. Replay → live needs no reset. Switching is still one setting (SC-007).
+- 2026-12-10: The enricher's check is the Bloom filter by default (`enrich.checker = bloom`, n = 50,000, p = 1%); `exact` stays available. Only GitHub-fetched repos go in (`fetched`, `not_found`), not description-only ones. At startup it is rebuilt from `repos` by `EnrichedRepos.load` in `common`, so `common` now depends on the MongoDB driver and on `spark-sketch`.
+- 2026-12-10: The Bloom accuracy runs fill the filter to its design load with real names (the day's first 50,000 repos by first event) and ask about every repo of the day, varying p at n = 50,000. At the real load (under 1,000 fetched repos a day) the rate would be about 0 and show nothing.
+- 2026-12-10: Accuracy tool: `Experiment.prepare` is run once before the exact side and not timed, for work both sides share but that belongs to neither (Bloom: collecting the day's 903k repo names from Spark, about 30 s). Its result is kept with `EvalContext.memo`. The other experiments don't use it and still time their Spark job on both sides.
 
 ## Open questions
 
