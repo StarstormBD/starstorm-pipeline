@@ -7,10 +7,11 @@ import scala.collection.JavaConverters._
 
 import com.mongodb.{ErrorCategory, MongoWriteException}
 import com.mongodb.client.{MongoCollection, MongoDatabase}
-import com.mongodb.client.model.{Filters, Indexes, UpdateOptions}
+import com.mongodb.client.model.{Filters, Indexes, Projections, UpdateOptions}
 import org.bson.Document
 import org.bson.conversions.Bson
 
+import starstorm.common.enrich.EnrichedRepos
 import starstorm.common.model.EnrichStatus
 import starstorm.common.mongo.Collections
 import starstorm.enricher.github.GitHubRepo
@@ -43,6 +44,15 @@ trait RepoStore {
   def storeNotFound(repo: String, enrichedAt: Instant): Unit
 }
 
+/** Confirms the "already enriched?" check in `repos` (contracts.md, `EnrichedRepos`): a Bloom filter's "yes"
+  * may be wrong, this answer is not.
+  */
+trait EnrichStatusLookup {
+
+  /** Whether `repos` holds the repo as `fetched` or `not_found` (a `pending` description-only repo is not enriched). */
+  def isEnriched(repo: String): Boolean
+}
+
 /** [[RepoStore]] on MongoDB: one `updateOne` with upsert per write, never a replace.
   *
   * Updates are pipelines with one `$set` stage, so a list field can be set to `[]` only when it is
@@ -52,7 +62,7 @@ trait RepoStore {
   *
   * It gets the database from `EnricherMain`, which owns the MongoClient, so it opens and closes nothing.
   */
-final class MongoRepoStore(database: MongoDatabase) extends RepoStore {
+final class MongoRepoStore(database: MongoDatabase) extends RepoStore with EnrichStatusLookup {
   import MongoRepoStore._
 
   private val repos: MongoCollection[Document] = database.getCollection(Collections.Repos)
@@ -63,6 +73,10 @@ final class MongoRepoStore(database: MongoDatabase) extends RepoStore {
     repos.createIndex(Indexes.ascending("lshBands"))
     ()
   }
+
+  /** Reads only `_id`, through the `_id` index. Uses the same filter as `EnrichedRepos.load`. */
+  override def isEnriched(repo: String): Boolean =
+    repos.find(Filters.and(Filters.eq("_id", repo), EnrichedRepos.Enriched)).projection(Projections.include("_id")).first() != null
 
   override def storeDescriptionOnly(repo: String, description: String, searchable: Option[Searchable]): Boolean = {
     val set = new Document("enrichStatus", EnrichStatus.Pending)

@@ -294,6 +294,7 @@ All settings are under `starstorm` in [`conf/application.conf`](../conf/applicat
 | `starFarm.minStarsPerHour`, `starFarm.suspiciousShare` | 50, 0.5 | Q2 |
 | `enrich.checker` | `bloom` (since STA-22) or `exact` | enricher |
 | `enrich.bloomExpectedRepos`, `enrich.bloomFpp` | 50,000, 0.01 | enricher |
+| `embed.modelDir`, `embed.lshSeed` | `data/models/all-MiniLM-L6-v2`, 20261207 (the seed is used only when `lsh_config` is created) | enricher |
 | `github.tokens` | from `.env` | enricher |
 | `llm.provider`, `llm.model`, `llm.apiKey` | `noop` until a Groq model is chosen (ERD §10), then `groq`; key from `.env` | explainer |
 

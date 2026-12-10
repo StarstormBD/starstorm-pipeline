@@ -19,6 +19,7 @@ final case class StarStormConfig(
     attention: AttentionConfig,
     starFarm: StarFarmConfig,
     enrich: EnrichConfig,
+    embed: EmbedConfig,
     github: GitHubConfig,
     llm: LlmConfig
 )
@@ -69,6 +70,14 @@ final case class StarFarmConfig(minStarsPerHour: Int, suspiciousShare: Double)
 
 /** The enricher's "already enriched?" check: [[EnrichChecker]] ("exact" or "bloom"), and the Bloom filter size. */
 final case class EnrichConfig(checker: String, bloomExpectedRepos: Long, bloomFpp: Double)
+
+/** The enricher's embeddings and LSH (F12).
+  *
+  * @param modelDir folder with all-MiniLM-L6-v2's `model.onnx` and `tokenizer.json` (`scripts/download-model.sh`)
+  * @param lshSeed  seed of the random hyperplanes, used only when `lsh_config` is created; after that the stored
+  *                 hyperplanes are used, whatever this says, so band keys never change
+  */
+final case class EmbedConfig(modelDir: String, lshSeed: Long)
 
 /** GitHub REST API. One or more tokens, from `.env`. */
 final case class GitHubConfig(tokens: Seq[String])

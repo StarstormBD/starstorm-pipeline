@@ -160,15 +160,18 @@ services:
       - checkpoints:/app/checkpoints
     restart: unless-stopped
 
-  # F6, F12 (Reem).
+  # F6, F12 (Reem). Needs the model on the host first: scripts/download-model.sh (into data/models/).
+  # DJL unpacks its native tokenizer library into DJL_CACHE_DIR; the default (~/.djl.ai) can't be created,
+  # because the spark user's home directory does not exist in the image.
   enricher:
     <<: *app
     profiles: [pipeline]
     image: starstorm/enricher:dev
     build: { context: ., dockerfile: docker/Dockerfile, args: { MODULE: enricher } }
-    command: ["java", "-Xmx1g", "-cp", "/app/app.jar", "starstorm.enricher.EnricherMain"]
+    command: ["java", "-Xmx1g", "-DDJL_CACHE_DIR=/tmp/djl", "-cp", "/app/app.jar", "starstorm.enricher.EnricherMain"]
     volumes:
       - ./conf:/app/conf:ro
+      - ./data/models:/app/data/models:ro
     restart: unless-stopped
 
   # F10 (Remaa).

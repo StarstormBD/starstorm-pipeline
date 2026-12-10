@@ -73,6 +73,7 @@ object ConfigLoader {
         bloomExpectedRepos = c.getLong("enrich.bloomExpectedRepos"),
         bloomFpp = c.getDouble("enrich.bloomFpp")
       ),
+      embed = EmbedConfig(modelDir = c.getString("embed.modelDir"), lshSeed = c.getLong("embed.lshSeed")),
       github = GitHubConfig(tokens = c.getString("github.tokens").split(",").map(_.trim).filter(_.nonEmpty).toList),
       llm = LlmConfig(
         provider = c.getString("llm.provider"),
@@ -116,6 +117,7 @@ object ConfigLoader {
       oneOf("enrich.checker", c.enrich.checker, EnrichChecker.All),
       rule(c.enrich.bloomExpectedRepos > 0, "starstorm.enrich.bloomExpectedRepos must be > 0"),
       rule(c.enrich.bloomFpp > 0 && c.enrich.bloomFpp < 1, "starstorm.enrich.bloomFpp must be in (0, 1)"),
+      rule(c.embed.modelDir.trim.nonEmpty, "starstorm.embed.modelDir must not be empty"),
       oneOf("llm.provider", c.llm.provider, LlmProvider.All)
     ).flatten
   }
