@@ -22,7 +22,7 @@ Last updated: 2026-12-10 by Reem
 | Setup: repo, branches, folders, documents | Omar | In progress |
 | A. Ingestion and platform (Kafka, docker-compose, producer, live mode, insights, accuracy tool, Bloom filter) | Omar | In progress: contracts, stack, replay producer (STA-7), live mode (STA-12), the accuracy tool's runner (STA-11) and the Bloom filter (STA-22, `feature/sta-22-bloom-filter`, not merged yet) done; STA-11 is complete when each structure's experiment is in |
 | B. Streaming counts (windows, HLL, CMS top 10, attention score) | Ahmed | Q1 window counts (STA-8), Q3 attention score (STA-17), HyperLogLog distinct users (STA-15) and Count-Min top 10 (STA-16) done |
-| C. Alerts (baselines, alert episodes, star-farm CMS, LLM explainer) | Remaa | In progress: baselines (STA-9, PR #7) and alert episodes (STA-18, PR #8) done; star-farm CMS and suspicious badge (STA-19) in review; next STA-20 LLM explainer |
+| C. Alerts (baselines, alert episodes, star-farm CMS, LLM explainer) | Remaa | Baselines (STA-9, PR #7), alert episodes (STA-18, PR #8) and star-farm CMS with the suspicious badge (STA-19, PR #14) done; LLM explainer (STA-20) in review |
 | D. Enrichment and similarity (enricher, embeddings, LSH, similar repos) | Reem | In progress: F12 core merged; F6 enricher (GitHub client, `EnricherMain`, Kafka, config, Docker) done on `feature/F6-github-enricher`, not merged yet; next the `lsh` accuracy experiment (STA-13) and similar repos |
 
 ## Done
@@ -181,6 +181,13 @@ Last updated: 2026-12-10 by Reem
   - Checked end to end with the assembled jar (Kafka in Docker, a local MongoDB, real GitHub anonymously): 6 messages → 2 fetched (README embedded), 1 duplicate skipped with no call, 1 `not_found`, 1 description-only, 1 bad JSON skipped; 5 GitHub calls. After a restart the Bloom filter held the 3 enriched repos, old messages were not read again, and a new request for a fetched repo made 0 calls. Then in Docker (`docker compose --profile pipeline up enricher`, a separate Compose project): model mount and DJL cache work for the `spark` user, repos stored as above, clean stop
   - `KafkaPollingSleeperIntegrationSpec` (real Kafka, `max.poll.interval.ms` cut to 3 s, an 8 s wait): with the sleeper the consumer stays in its group and commits; with a plain sleep Kafka logs "consumer poll timeout has expired" and the commit fails (CommitFailedException). After the 10-message batches: 13 messages in 2 batches, lag 0 on all 3 partitions
 
+- 2026-12-11: STA-20 done (branch `feature/F10-llm-explainer`): the LLM explainer in `modules/explainer` (`llm/`: `LlmClient`, `GroqClient`, `NoopLlmClient`; `Explainer`, `MongoStores`, `ExplainerMain`), 14 munit tests (US3 scenarios 4 and 5, waits, retries, one call per repo, the Groq request and every kind of answer, with a stubbed HTTP backend), and `GroqLiveCheck` (test) to try models on the real API.
+
+  Checked against the real Groq API and Docker Kafka and MongoDB, on a scratch database with 10 alerts of the 12 March run and their 8 repos as GitHub returned them on 11 Dec:
+  - `llm.provider = noop`: the 10 alerts wait, 0 calls, nothing written
+  - then `groq` with `qwen/qwen3.8-27b`: 6 alerts explained with 4 calls (the 3 `microsoft/typescript-go` alerts share one answer: `dev_tool`); `toche7/AbdulPDFs` and `toche7/streamBot` `ai_agent`, `korolkatkah/modelsmarketplace` `other`. The 4 alerts whose repo has no README or description (2 fetched empty, 2 `not_found`) stay without a reason. Q2's fields stay as they were; `explainedAt` is a date
+  - models tried on 4 sample repos: `qwen/qwen3.8-27b` 4 of 4 right; `openai/gpt-oss-20b` 0 of 4 and `openai/gpt-oss-120b` 2 of 4, the rest refused by Groq's JSON check (`json_validate_failed`, now retried like an answer off the list)
+
 ## Next
 
 - [ ] Ahmed, Remaa and Reem read [`documents/contracts.md`](documents/contracts.md) (their "For review" points) and reply on STA-5; any change → follow-up ticket
@@ -271,6 +278,11 @@ Last updated: 2026-12-10 by Reem
 - 2026-12-10: The enricher never skips a message because GitHub is down: network errors, 5xx and unexplained 403s are retried on the same message (2 s doubling to 5 min, ERROR in the log from the 5th failure), and its offset isn't committed until it is done. The cost: a repo GitHub answers with 5xx forever would hold the queue (visible in the log). It only skips messages that can never succeed (bad JSON, unknown reason, malformed name, another 4xx, the model failing on the text).
 - 2026-12-10: Enricher consumer: 10 messages per poll, `max.poll.interval.ms` = 30 min, and GitHub waits keep polling with the partitions paused (`KafkaPollingSleeper`), so neither a rate-limit reset nor a long outage gets the enricher dropped from its group.
 - 2026-12-10: Accuracy tool: `Experiment.prepare` is run once before the exact side and not timed, for work both sides share but that belongs to neither (Bloom: collecting the day's 903k repo names from Spark, about 30 s). Its result is kept with `EvalContext.memo`. The other experiments don't use it and still time their Spark job on both sides.
+
+- 2026-12-11: The explainer keeps a list of alerts without an explanation: all of them from `alerts` at startup and every 5 minutes, plus each alert Q2 opens on `trend-alerts`. Offsets are committed as soon as an alert is on the list; a restart rebuilds the list from `alerts`. It writes only `category`, `reason` and `explainedAt` (, no upsert).
+- 2026-12-11: The LLM reads the README (first 4,000 characters), else the description, with the repo name and topics. An alert waits while its repo isn't fetched yet (the README is coming: Q2 asked for it); after 30 minutes it goes ahead with the description if there is one. A repo fetched or `not_found` with neither text keeps its alert without a reason.
+- 2026-12-11: A failed call (down, rate limit, bad key, a rejected request) pauses all calls (Groq's `retry-after`, else 10 s doubling to 10 min) and drops nothing, so reasons appear when the LLM is back (US3 scenario 4). An answer off the list is asked again after 1 minute, at most 3 times. One call per repo per run; at least 2 s between calls (free tier).
+- 2026-12-11: Groq model `qwen/qwen3.8-27b` (set in `.env` as `STARSTORM_LLM_MODEL`; `conf/application.conf` stays `noop` with no model). Temperature 0, JSON mode; the category is checked against the 6 ids, and only the first sentence of the reason is kept. Remaa's key, in her `.env` only. Omar to confirm (ERD §10).
 
 ## Open questions
 
