@@ -21,6 +21,7 @@ cp .env.example .env
 
 # 2. GH Archive data for 10-12 March 2025 (once, 72 files, about 8.6 GB). Or copy a teammate's data/ folder.
 scripts/download-data.sh
+scripts/download-model.sh   # the enricher's embedding model (once, about 90 MB, into data/models/)
 
 # 3. Kafka, MongoDB and the Kafka topics
 docker compose up -d

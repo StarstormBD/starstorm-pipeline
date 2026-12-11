@@ -1,6 +1,6 @@
 # Progress
 
-Last updated: 2026-12-10 by Omar
+Last updated: 2026-12-10 by Reem
 
 **Current phase: Build.** Contracts (STA-5) and the stack (STA-6) are ready, so feature tickets can start. GitHub housekeeping (default branch, CODEOWNERS) is still open.
 
@@ -23,7 +23,7 @@ Last updated: 2026-12-10 by Omar
 | A. Ingestion and platform (Kafka, docker-compose, producer, live mode, insights, accuracy tool, Bloom filter) | Omar | In progress: contracts, stack, replay producer (STA-7), live mode (STA-12), the accuracy tool's runner (STA-11) and the Bloom filter (STA-22, `feature/sta-22-bloom-filter`, not merged yet) done; STA-11 is complete when each structure's experiment is in |
 | B. Streaming counts (windows, HLL, CMS top 10, attention score) | Ahmed | Q1 window counts (STA-8), Q3 attention score (STA-17), HyperLogLog distinct users (STA-15) and Count-Min top 10 (STA-16) done |
 | C. Alerts (baselines, alert episodes, star-farm CMS, LLM explainer) | Remaa | In progress: baselines (STA-9, PR #7) and alert episodes (STA-18, PR #8) done; star-farm CMS and suspicious badge (STA-19) in review; next STA-20 LLM explainer |
-| D. Enrichment and similarity (enricher, embeddings, LSH, similar repos) | Reem | In progress: F12 core (embeddings, LSH, `repos` writes) done on `feature/F12-embedder-lsh`, not merged yet; next F6 GitHub client and `EnricherMain` (integration) |
+| D. Enrichment and similarity (enricher, embeddings, LSH, similar repos) | Reem | In progress: F12 core merged; F6 enricher (GitHub client, `EnricherMain`, Kafka, config, Docker) done on `feature/F6-github-enricher`, not merged yet; next the `lsh` accuracy experiment (STA-13) and similar repos |
 
 ## Done
 
@@ -172,6 +172,14 @@ Last updated: 2026-12-10 by Omar
   `EvalCharts` wrote `bloom.svg` (rendered and checked by eye: the 3 settings from 5% at 38 KB to 0.09% at 88 KB, the exact answer at 3.6 MB) and the table. Two fixes to the table on the way: extra measures were all shown in the error's unit, so counts read as percentages (`hashes 700.0%`; also the star-farm `misclassified` and `exact_farms`). Now p50, p95, max, min and names ending in `pct`, `rate` or `fpp` use the error's unit and everything else is a plain number. Error values under 1% are shown with 3 significant digits (0.996%, no longer "1.00%"). 2 new tests (`sbt batch/test`: 54 pass).
 
   Not checked yet: US3 scenario 2 end to end needs Reem's `EnricherMain`.
+- 2026-12-10: F6 done (branch `feature/F6-github-enricher`, not merged yet): the enricher service, in `modules/enricher`:
+  - `github/`: `GitHubClient` trait and `RestGitHubClient` (sttp): `/repos/{owner}/{repo}` for description and topics, then `/readme` as raw text (2 calls per repo). Up to 4 tokens from `GITHUB_TOKENS`, each call on the token with the most calls left (`x-ratelimit-*` headers); all used up → waits until the earliest reset and goes on; secondary limits (403/429, `retry-after`) rest that token; a refused token (401) is dropped. Not found only when GitHub clearly says so: 404, 410, redirects (renamed), 451, and a 403 with GitHub's blocked-repo answer ("Repository access blocked" or a `block` object); 404 on `/readme` → no README. GitHub unavailable (network errors, 5xx, any other 403, an unreadable 200) → the same request is retried without limit, waiting 2 s doubling to 5 min; another 4xx (400, 422) → `GitHubRejected`. Tokens never logged
+  - `EnrichProcessor`: `description_only` embedded with no GitHub call; `attention`/`alert` fetched once (`EnrichedRepos.mightContain`, a "yes" confirmed with `repos.enrichStatus`), stored as `fetched` or `not_found`, then `add`ed; a README over 15 MiB is treated as missing (description embedded instead). Skipped (logged, committed) only when a message can never succeed: bad JSON, unknown reason, malformed name, `GitHubRejected`, the model failing on the text. Never skipped because GitHub is down. Errors that hit every message (MongoDB down, all tokens refused) and a stop are thrown, so the message isn't committed
+  - `EnrichConsumer` and `EnricherMain`: consumer group `starstorm-enricher`, 10 messages per poll (`max.poll.records`), one at a time, offset committed only after the message is processed (at-least-once). `KafkaPollingSleeper`: every GitHub wait (rate limit, outage) keeps polling Kafka with the partitions paused, so the consumer stays in its group however long GitHub takes; `max.poll.interval.ms` = 30 min only has to cover 10 messages without waits. Startup: `lshBands` index, `lsh_config`, `EnrichedRepos.load`, model, GitHub client; clean stop on SIGTERM, also during a GitHub wait
+  - Shared files (for Omar to review): `embed.modelDir` and `embed.lshSeed` in `conf/application.conf`, `EmbedConfig` in `StarStormConfig` and `ConfigLoader`, the config table in contracts.md; `docker-compose.yml` enricher: `data/models` mounted read-only, `-DDJL_CACHE_DIR=/tmp/djl` (the `spark` user's home doesn't exist in the image, so DJL's default cache can't be created); README step 2 runs `scripts/download-model.sh`
+  - `sbt clean enricher/test common/test`: enricher 132 passed, 0 failed, 0 skipped (52 new: 23 `RestGitHubClientSpec` against a local fake GitHub with a fake clock, 16 `EnrichProcessorSpec`, 10 `EnrichConsumerSpec` on Kafka's `MockConsumer`, 2 `KafkaPollingSleeperIntegrationSpec` on a real broker, 1 `isEnriched` test on MongoDB); common 8 passed; all modules compile. The real-Kafka tests run only with `STARSTORM_TEST_KAFKA` set (e.g. `localhost:9092`), the MongoDB tests only with a MongoDB (`STARSTORM_TEST_MONGO_URI`, default localhost:27017); otherwise they are skipped
+  - Checked end to end with the assembled jar (Kafka in Docker, a local MongoDB, real GitHub anonymously): 6 messages → 2 fetched (README embedded), 1 duplicate skipped with no call, 1 `not_found`, 1 description-only, 1 bad JSON skipped; 5 GitHub calls. After a restart the Bloom filter held the 3 enriched repos, old messages were not read again, and a new request for a fetched repo made 0 calls. Then in Docker (`docker compose --profile pipeline up enricher`, a separate Compose project): model mount and DJL cache work for the `spark` user, repos stored as above, clean stop
+  - `KafkaPollingSleeperIntegrationSpec` (real Kafka, `max.poll.interval.ms` cut to 3 s, an 8 s wait): with the sleeper the consumer stays in its group and commits; with a plain sleep Kafka logs "consumer poll timeout has expired" and the commit fails (CommitFailedException). After the 10-message batches: 13 messages in 2 batches, lag 0 on all 3 partitions
 
 ## Next
 
@@ -180,17 +188,20 @@ Last updated: 2026-12-10 by Omar
 - [ ] Invite Ahmed, Reem and Remaa to the org; add `CODEOWNERS` with their GitHub usernames
 - [ ] Everyone: install JDK 17, sbt and Docker Desktop (at least 6 GB of memory); run README steps 1–3; copy `data/` from Omar instead of downloading
 - [x] Reem: add the embedding libraries (DJL / ONNX Runtime, tokenizer) to the `enricher` module through a PR on `build.sbt` (on `feature/F12-embedder-lsh`)
-- [ ] Reem: open the F12 core PR into `dev`
-- [ ] Reem (integration): F6 GitHub client (`github/`: README, description, topics, rate limit, not found)
-- [ ] Reem (integration): `EnricherMain`: Kafka consumer for `repos-to-enrich`, `EnrichedRepos` check, `LshConfigStore` and `MongoRepoStore.ensureIndexes` at startup, and the oversized-README fallback
-- [ ] Reem (integration): config (`starstorm.embed.modelDir`, LSH seed) in `conf/application.conf` and `StarStormConfig`
-- [ ] Reem (integration): Docker: mount `data/models/` read-only in the enricher container; check DJL's native library cache works for the `spark` user
+- [x] Reem: open the F12 core PR into `dev` (merged, PR #6)
+- [x] Reem (integration): F6 GitHub client (`github/`: README, description, topics, rate limit, not found)
+- [x] Reem (integration): `EnricherMain`: Kafka consumer for `repos-to-enrich`, `EnrichedRepos` check, `LshConfigStore` and `MongoRepoStore.ensureIndexes` at startup, and the oversized-README fallback
+- [x] Reem (integration): config (`starstorm.embed.modelDir`, LSH seed) in `conf/application.conf` and `StarStormConfig`
+- [x] Reem (integration): Docker: mount `data/models/` read-only in the enricher container; check DJL's native library cache works for the `spark` user
 - [ ] Reem (integration): add "larger than 15 MiB" to the `readme` field in contracts.md and `Documents.scala`
 - [x] Ahmed: two `WindowsStreamSpec` tests (US1 scenario 4, FR-016) take 31–44 s on Remaa's Windows laptop and fail on munit's 30 s timeout, also on `dev`. Fixed with STA-17: `SparkSuite` raises `munitTimeout` to 3 min for every Spark suite in `streaming`
 - [ ] Omar: review the shared files changed for STA-15 and STA-16 (`streaming.distinctUsersRsd`, `streaming.top10Epsilon`, `streaming.top10Delta` in `conf/application.conf`, `StreamingConfig`, `ConfigLoader`, contracts.md) and `HllExperiment` and `CmsTop10Experiment` in `batch/eval`
+- [ ] Reem: open the F6 PR into `dev`
+- [ ] Omar: review the shared files changed for F6: `embed` section in `conf/application.conf`, `EmbedConfig` in `StarStormConfig`/`ConfigLoader`, the config row in contracts.md, the enricher service in `docker-compose.yml`, README step 2
+- [ ] Reem: check US3 scenarios 1–3 on the 12 March replay with real tokens (README shown once, not fetched again, not-found share for SC-006)
 - [ ] Tell Ahmed (Q3) and Reem (enricher): Q2 now sends `repos-to-enrich` requests with reason `alert`, one per opened alert
 - [ ] Tell Remaa: in live mode `scripts/live-baselines.sh` reruns the baselines every night at 00:30 UTC and then restarts `q2-alerts`, since Q2 loads baselines only at start (STA-12). Nothing to change in Q2
-- [ ] Reem (integration): in `EnricherMain`, build the checker with `EnrichedRepos.load(database, config.enrich)` (STA-22; `enrich.checker` is now `bloom`) and log its `toString`; call `add` once a repo is `fetched` or `not_found`; on `mightContain == true`, confirm with `repos.enrichStatus` before skipping
+- [x] Reem (integration): in `EnricherMain`, build the checker with `EnrichedRepos.load(database, config.enrich)` (STA-22; `enrich.checker` is now `bloom`) and log its `toString`; call `add` once a repo is `fetched` or `not_found`; on `mightContain == true`, confirm with `repos.enrichStatus` before skipping
 - [ ] Everyone, after pulling STA-22: run `sbt clean assembly` once. sbt-assembly 2.3.0 doesn't notice a dependency that arrives through `common` (here `spark-sketch`) and reuses its old list: the enricher jar would miss `BloomFilter` and fail at startup. A clean build includes it
 - [ ] Each structure owner (STA-11, F8): write one `Experiment` in `modules/batch/.../eval/` with 3+ settings and add it to `Experiments.All`, in your own PR. Copy `ExampleExperiment` (tests). Ahmed: `hll` (STA-15) and `cms_top10` (STA-16), both done; Remaa: `cms_star_farm` (STA-19), done; Omar: `bloom` (STA-22), done; Reem: `lsh` (STA-13). Try yours alone with `sbt "batch/runMain starstorm.batch.eval.EvalRunner <structure> --repeats=1"`
 - [ ] Omar, after the 12 March replay with all experiments in: `docker compose --profile batch run --rm batch-eval`, then `sbt "batch/runMain starstorm.batch.eval.EvalCharts"`; check US5 scenario 1 (3+ settings per structure) and put the charts in the report
@@ -255,9 +266,15 @@ Last updated: 2026-12-10 by Omar
 - 2026-12-09: Going from live back to replay needs `docker compose --profile pipeline down -v`: the streaming jobs' watermarks would be in 2026 and drop every 2025 event. Replay → live needs no reset. Switching is still one setting (SC-007).
 - 2026-12-10: The enricher's check is the Bloom filter by default (`enrich.checker = bloom`, n = 50,000, p = 1%); `exact` stays available. Only GitHub-fetched repos go in (`fetched`, `not_found`), not description-only ones. At startup it is rebuilt from `repos` by `EnrichedRepos.load` in `common`, so `common` now depends on the MongoDB driver and on `spark-sketch`.
 - 2026-12-10: The Bloom accuracy runs fill the filter to its design load with real names (the day's first 50,000 repos by first event) and ask about every repo of the day, varying p at n = 50,000. At the real load (under 1,000 fetched repos a day) the rate would be about 0 and show nothing.
+- 2026-12-10: A renamed repo is `not_found`: the enricher doesn't follow GitHub's redirect from the old name (ERD §4, the `EnrichStatus.NotFound` comment), so no data is stored under a stale name. Repos GitHub blocked count as not found too, but only on GitHub's clear answer: 451, or a 403 saying "Repository access blocked" / carrying a `block` object. Any other 403 (e.g. a token without access) is treated as GitHub unavailable and retried, so a repo is never marked missing because of a token problem.
+- 2026-12-10: A GitHub rate limit is reported only in the enricher's log (WARN with the reset time when it pauses, INFO when it resumes); no new field or collection.
+- 2026-12-10: The enricher never skips a message because GitHub is down: network errors, 5xx and unexplained 403s are retried on the same message (2 s doubling to 5 min, ERROR in the log from the 5th failure), and its offset isn't committed until it is done. The cost: a repo GitHub answers with 5xx forever would hold the queue (visible in the log). It only skips messages that can never succeed (bad JSON, unknown reason, malformed name, another 4xx, the model failing on the text).
+- 2026-12-10: Enricher consumer: 10 messages per poll, `max.poll.interval.ms` = 30 min, and GitHub waits keep polling with the partitions paused (`KafkaPollingSleeper`), so neither a rate-limit reset nor a long outage gets the enricher dropped from its group.
 - 2026-12-10: Accuracy tool: `Experiment.prepare` is run once before the exact side and not timed, for work both sides share but that belongs to neither (Bloom: collecting the day's 903k repo names from Spark, about 30 s). Its result is kept with `EvalContext.memo`. The other experiments don't use it and still time their Spark job on both sides.
 
 ## Open questions
+
+- ERD R6 says the enricher confirms with `repos.readme_status`; the field is `enrichStatus` (contracts.md, `EnrichedRepos.Enriched`). The enricher uses `enrichStatus`. Omar: fix the ERD wording?
 
 - Star-farm threshold (STA-19, `starFarm.minStarsPerHour`, Omar's `conf/application.conf`): at 50 stars/hour nothing on 12 March is suspicious, although the cheat and executor campaigns are clear at 10 (19 of the top 20). The accounts behind them give 10-49 stars an hour. Proposal: tune on 10-11 March (`AlertsReplayCheck 2025-03-11 --min-stars=N`) and lower it, probably to 10-20, and consider requiring a few stars per alert (e.g. at least 5) before the badge can show, so one star can't make an alert 100% suspicious (the lean4 case). Team to decide.
 

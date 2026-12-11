@@ -291,4 +291,14 @@ class MongoRepoStoreSpec extends MongoTestSupport {
     intercept[RuntimeException](store.storeFetched(repo, GitHubRepo(Some(tooBig), None, Nil), t2, None))
     assertEquals(repos.countDocuments(), 0L)
   }
+
+  test("isEnriched: true only for fetched and not_found; false for pending, Q1-only and unknown repos") {
+    needsMongo()
+    enricher.enrichDescriptionOnly(descOnly("desc", "u/pending"))
+    enricher.enrichFetched("u/fetched", GitHubRepo(Some("readme"), None, Nil), t2)
+    enricher.markNotFound("u/gone", t2)
+    repos.insertOne(new Document("_id", "u/q1-only").append("totalStars", 5L))
+    val answers = Seq("u/pending", "u/fetched", "u/gone", "u/q1-only", "u/unknown").map(r => r -> store.isEnriched(r)).toMap
+    assertEquals(answers, Map("u/pending" -> false, "u/fetched" -> true, "u/gone" -> true, "u/q1-only" -> false, "u/unknown" -> false))
+  }
 }
