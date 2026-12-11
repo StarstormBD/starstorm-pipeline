@@ -148,7 +148,7 @@ lazy val enricher = (project in file("modules/enricher"))
 // F10: LLM category and reason for alerts. Owner: Remaa.
 lazy val explainer = (project in file("modules/explainer"))
   .dependsOn(common)
-  .settings(name := "explainer", assemblySettings, runSettings, libraryDependencies ++= serviceDeps ++ httpDeps)
+  .settings(name := "explainer", assemblySettings, runSettings, libraryDependencies ++= serviceDeps ++ httpDeps :+ munit)
 
 lazy val root = (project in file("."))
   .disablePlugins(AssemblyPlugin)
