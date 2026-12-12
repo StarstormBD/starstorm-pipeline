@@ -1,6 +1,6 @@
 # Progress
 
-Last updated: 2026-12-12 by Reem
+Last updated: 2026-12-12 by Omar
 
 **Current phase: Build.** Contracts (STA-5) and the stack (STA-6) are ready, so feature tickets can start. GitHub housekeeping (default branch, CODEOWNERS) is still open.
 
@@ -20,7 +20,7 @@ Last updated: 2026-12-12 by Reem
 | Area | Owner | Status |
 |---|---|---|
 | Setup: repo, branches, folders, documents | Omar | In progress |
-| A. Ingestion and platform (Kafka, docker-compose, producer, live mode, insights, accuracy tool, Bloom filter) | Omar | In progress: contracts, stack, replay producer (STA-7), live mode (STA-12), the accuracy tool's runner (STA-11) and the Bloom filter (STA-22, `feature/sta-22-bloom-filter`, not merged yet) done; STA-11 is complete when each structure's experiment is in |
+| A. Ingestion and platform (Kafka, docker-compose, producer, live mode, insights, accuracy tool, Bloom filter) | Omar | In progress: contracts, stack, replay producer (STA-7), live mode (STA-12), the accuracy tool's runner (STA-11), the Bloom filter (STA-22, PR #16) and the day insights (STA-14, `feature/sta-14-day-insights`, not merged yet) done; next the final replay and accuracy run, and the stress test |
 | B. Streaming counts (windows, HLL, CMS top 10, attention score) | Ahmed | Q1 window counts (STA-8), Q3 attention score (STA-17), HyperLogLog distinct users (STA-15) and Count-Min top 10 (STA-16) done |
 | C. Alerts (baselines, alert episodes, star-farm CMS, LLM explainer) | Remaa | Baselines (STA-9, PR #7), alert episodes (STA-18, PR #8) and star-farm CMS with the suspicious badge (STA-19, PR #14) done; LLM explainer (STA-20) in review |
 | D. Enrichment and similarity (enricher, embeddings, LSH, similar repos) | Reem | In progress: F12 core merged; F6 enricher (GitHub client, `EnricherMain`, Kafka, config, Docker) done on `feature/F6-github-enricher`, not merged yet; F12 similar/search and the `lsh` accuracy experiment (STA-13) done on `feature/F12-similar-search`, not merged yet; results in `documents/search-evaluation.md`: recall@10 at production 16 × 8 is 0.64 (20k) and 0.73 (100k); search precision@5 is 0.14 strict, with 0.65 as a lenient upper bound (AI-assisted judgments based on descriptions only, reviewed by a project contributor.) |
@@ -188,6 +188,27 @@ Last updated: 2026-12-12 by Reem
   - then `groq` with `qwen/qwen3.8-27b`: 6 alerts explained with 4 calls (the 3 `microsoft/typescript-go` alerts share one answer: `dev_tool`); `toche7/AbdulPDFs` and `toche7/streamBot` `ai_agent`, `korolkatkah/modelsmarketplace` `other`. The 4 alerts whose repo has no README or description (2 fetched empty, 2 `not_found`) stay without a reason. Q2's fields stay as they were; `explainedAt` is a date
   - models tried on 4 sample repos: `qwen/qwen3.8-27b` 4 of 4 right; `openai/gpt-oss-20b` 0 of 4 and `openai/gpt-oss-120b` 2 of 4, the rest refused by Groq's JSON check (`json_validate_failed`, now retried like an answer off the list)
 
+- 2026-12-12: STA-14 done (branch `feature/sta-14-day-insights`): the day insights batch job in `modules/batch/.../insights`.
+  - `InsightQueries`: the four insights as Spark SQL text over views of `windows`, `repo_windows`, `alerts` and the Trending pages, with named parameters. `InsightsJob` (`batch-insights`) stores one `insights` document each, replaced on a rerun. `InsightCharts` writes one SVG each and `insights.md` (the numbers as tables) into `data/insights/`.
+  - Trending: `scripts/download-trending.sh` reads the Wayback Machine's snapshots of github.com/trending into `modules/batch/src/main/resources/trending/2025-03-12.jsonl` (committed: 14 snapshots from 11–13 March, 29 repos on the page on 12–13 March).
+  - Live mode: `scripts/live-insights.sh` runs the job now and then every hour at 10 past.
+  - Contract (`insights` rows, nobody reads them yet): `windows` added to `peak_hours`; `trending_lead` defined; alerts without a category counted as `unexplained`.
+  - Tests: 21 in `sbt batch/test` (8 for the SQL on small tables, 5 for the job, 4 of them need a MongoDB, 8 for the charts).
+
+  Checked on a full replay of 12 March (Docker, separate Compose project, 50x: producer, Q1 and Q2, then the enricher with a real GitHub token and the explainer with Groq; `batch-insights` by spark-submit):
+  - Q1 and Q2 gave the same numbers as on 6 and 8 Dec: 285 windows, 267,982 `repo_windows`, 255 alerts (252 closed, 3 still active)
+  - peak hours: all 360 hour × event type counts (4,606,460 events) identical to a zcat/gawk recount of the raw files; also run in the middle of the replay, where the 240 counts of the 16 complete hours were already right
+  - trend durations: 252 rows, each equal to its alert's `end` − `start`; Trending: peaks equal to `repo_windows`, and the 3 alerted repos and their start times as found beforehand from the raw files alone
+  - live mode: with no window yet the script reports the error and exits 1; with windows it stores three insights and leaves Trending out
+
+  Results for the report (`data/insights/`):
+  - **Peak hours:** most activity peaks between 13:00 and 17:00 UTC (pushes 16:00, pull requests, reviews and issues 14:00). Stars and forks don't follow: stars peak at 08:00, forks at 02:00, and both are lowest at 23:00. Releases peak at 03:00 only because a handful of accounts published hundreds each in that hour.
+  - **Trend duration:** median 5 minutes, 9 in 10 end within 20 minutes, 172 of 252 (68%) last a single window. The longest is openai/openai-agents-python, 405 minutes (launched the evening before). 8 of the 45-minute trends are game-cheat repos that all start at 17:15 and end at 18:00: one coordinated star campaign.
+  - **Categories:** 126 of the 255 alerts (81 of 189 repos) got a category: learning resource 56, dev tool 26, other 24, AI agent 19, security 1, MCP server or skill 0. The other 129 have none because there is no text to judge: 93 of their 108 repos are no longer found on GitHub (deleted, renamed or blocked) and 15 have neither a README nor a description. Of all 189 alerted repos, 100 (53%) are `not_found` today (SC-006). The explainer needed 87 Groq calls on the free tier, and waited out 6 rate limits.
+  - **GitHub Trending (SC-005):** we alerted on 3 of the 29 repos on the Trending page on 12–13 March (10%): camel-ai/camel, PatrickJS/awesome-cursorrules and deepseek-ai/awesome-deepseek-integration. All 3 were already on the page on 11 March, before our data starts, and none of the 12 repos new on the page alerted, so there is no "hours earlier" to report. The two measure different things: Trending rewards stars spread over the day (none of the 12 passed 7 attention in 5 minutes; an alert needs at least 10), our rule catches bursts. The other way round, microsoft/typescript-go, our strongest launch of the day (alert at 01:00, about 6,000 attention), is in no archived Trending page, not even Go's. A second archive (antonkomarev/github-trending-archive) has the same lists.
+
+  All module tests run on 12 Dec (Windows): common 16, producer 32, explainer 14, streaming 54, batch 104 of 105, enricher 167 of 170 (2 skipped without a test Kafka). The 2 failures are in tests that assume Linux, not in the code; see Next.
+
 ## Next
 
 - [ ] Ahmed, Remaa and Reem read [`documents/contracts.md`](documents/contracts.md) (their "For review" points) and reply on STA-5; any change → follow-up ticket
@@ -211,6 +232,8 @@ Last updated: 2026-12-12 by Reem
 - [x] Reem (integration): in `EnricherMain`, build the checker with `EnrichedRepos.load(database, config.enrich)` (STA-22; `enrich.checker` is now `bloom`) and log its `toString`; call `add` once a repo is `fetched` or `not_found`; on `mightContain == true`, confirm with `repos.enrichStatus` before skipping
 - [ ] Everyone, after pulling STA-22: run `sbt clean assembly` once. sbt-assembly 2.3.0 doesn't notice a dependency that arrives through `common` (here `spark-sketch`) and reuses its old list: the enricher jar would miss `BloomFilter` and fail at startup. A clean build includes it
 - [ ] Each structure owner (STA-11, F8): write one `Experiment` in `modules/batch/.../eval/` with 3+ settings and add it to `Experiments.All`, in your own PR. Copy `ExampleExperiment` (tests). Ahmed: `hll` (STA-15) and `cms_top10` (STA-16), both done; Remaa: `cms_star_farm` (STA-19), done; Omar: `bloom` (STA-22), done; Reem: `lsh` (STA-13), done on `feature/F12-similar-search`; not in `Experiments.All` (decided 2026-12-12, so a plain `batch-eval` never needs its files or 8 GB): run it with `sbt "batch/runMain starstorm.batch.eval.LshExperiment --date=2025-03-12 --repeats=3"` after `LshCorpus` and `EmbedCorpus embed` (see `documents/search-evaluation.md`). Try yours alone with `sbt "batch/runMain starstorm.batch.eval.EvalRunner <structure> --repeats=1"`
+- [ ] Reem: two tests fail on a Windows checkout, the code is fine: `SearchMainSpec` "search output" compares with a multi-line string, which has CRLF line ends there (e.g. `.replace("\r\n", "\n")`); `LshCorpusSpec` "arguments" expects `x/c.jsonl` where Windows gives `x\c.jsonl` (compare with `Paths.get("x/c.jsonl")`)
+- [ ] Omar: final replay into the main `starstorm` database, for the report and the web app. Its Kafka still holds live events of 9 Dec 2026, which would move the watermarks past the replay, so start with `docker compose --profile pipeline down -v` (this also deletes the Bloom `eval_runs`; the final accuracy run writes them again). Then baselines, the pipeline, and once the explainer has no alerts waiting `batch-insights` and `InsightCharts`
 - [ ] Omar, after the 12 March replay with all experiments in: `docker compose --profile batch run --rm batch-eval`, then `sbt "batch/runMain starstorm.batch.eval.EvalCharts"`; check US5 scenario 1 (3+ settings per structure) and put the charts in the report
   - LSH is not in `batch-eval`: it has its own entry point, and only running it fills the `lsh` `eval_runs` records the Accuracy page shows. Before `EvalCharts`, against the same MongoDB: `sbt --java-home "$J21" "batch/runMain starstorm.batch.eval.LshExperiment --date=2025-03-12 --repeats=3"` (JDK 21; it needs the corpus and embedding files under `data/eval/lsh/` and about 8 GB, see `documents/search-evaluation.md`)
 
@@ -284,6 +307,9 @@ Last updated: 2026-12-12 by Reem
 - 2026-12-11: The LLM reads the README (first 4,000 characters), else the description, with the repo name and topics. An alert waits while its repo isn't fetched yet (the README is coming: Q2 asked for it); after 30 minutes it goes ahead with the description if there is one. A repo fetched or `not_found` with neither text keeps its alert without a reason.
 - 2026-12-11: A failed call (down, rate limit, bad key, a rejected request) pauses all calls (Groq's `retry-after`, else 10 s doubling to 10 min) and drops nothing, so reasons appear when the LLM is back (US3 scenario 4). An answer off the list is asked again after 1 minute, at most 3 times. One call per repo per run; at least 2 s between calls (free tier).
 - 2026-12-11: Groq model `qwen/qwen3.8-27b` (set in `.env` as `STARSTORM_LLM_MODEL`; `conf/application.conf` stays `noop` with no model). Temperature 0, JSON mode; the category is checked against the 6 ids, and only the first sentence of the reason is kept. Remaa's key, in her `.env` only. Omar to confirm (ERD §10).
+- 2026-12-12: The insights cover a whole UTC day, so a rerun replaces the day's documents: run the job after the replay and again once the explainer has finished. In live mode the day is the one it was 2 hours ago, so the 01:10 run completes the day before.
+- 2026-12-12: A trend is one alert (decision of 1 Dec), so a repo that alerts four times has four trends; alerts still active at the end of the day are left out of the durations.
+- 2026-12-12: Trending means GitHub's main page (all languages, "today"). The language pages would add about 780 repos with one snapshot a day and one or two matches. Snapshots start the day before, so a repo already trending then is marked `alreadyTrending` and gets no lead time.
 
 ## Open questions
 

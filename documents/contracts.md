@@ -259,10 +259,14 @@ Re-running the same structure and setting on the same dataset replaces its docum
 
 | `query` | Row |
 |---|---|
-| `peak_hours` | `{hour: 0–23 UTC, eventType, events}` |
-| `trend_duration` | `{repo, alertId, start, end, durationMinutes}` (start until the alert closes) |
-| `top_categories` | `{category, alerts}` |
-| `trending_lead` | defined in STA-14, once a GitHub Trending archive for the date is confirmed |
+| `peak_hours` | `{hour: 0–23 UTC, eventType, events, windows}`; `windows` = 5-minute windows stored for that hour, 12 when complete |
+| `trend_duration` | `{repo, alertId, start, end, durationMinutes}` (start until the alert closes; active alerts are left out) |
+| `top_categories` | `{category, alerts}`; alerts without an LLM answer count as `unexplained` |
+| `trending_lead` | `{repo, firstTrendingAt, alreadyTrending, peakAttention, alertId?, alertStart?, hoursEarlier?}`, one per repo on GitHub's Trending page (all languages) on the day or the day after |
+
+- The range is a whole UTC day: `from` is its start, `to` the start of the next day. A rerun replaces the day's documents.
+- `peak_hours`: the last 3 windows of a replay stay open, so hour 23 has 9 windows. Compare hours by `events / windows`.
+- `trending_lead`: `firstTrendingAt` is the first archived snapshot that lists the repo (snapshots start the day before and are hours apart). `alreadyTrending` = listed before `from`. `hoursEarlier` = `firstTrendingAt` − `alertStart`, negative if Trending was first; empty without an alert or when already trending. No document for a day without archived snapshots (live mode).
 
 ### `status` (producer)
 
