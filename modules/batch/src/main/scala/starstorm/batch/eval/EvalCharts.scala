@@ -54,7 +54,7 @@ object EvalCharts {
     charts :+ save(dir.resolve("accuracy.md"), markdown(dataset, docs))
   }
 
-  private def save(file: Path, text: String): Path =
+  private[batch] def save(file: Path, text: String): Path =
     Files.write(file, text.getBytes(StandardCharsets.UTF_8))
 
   /** Structures in the order of the contract (hll, cms_top10, cms_star_farm, bloom, lsh), unknown ones last. */
@@ -224,7 +224,7 @@ object EvalCharts {
   }
 
   /** About 11 px system-ui. */
-  private def textWidth(text: String): Double = text.length * 6.2
+  private[batch] def textWidth(text: String): Double = text.length * 6.2
 
   /** A label 10 px above the point (below it near the top), kept inside the plot. */
   private def pointLabel(px: Double, py: Double, text: String, cls: String): String = {
@@ -246,7 +246,7 @@ object EvalCharts {
     s"""<text class="$cls" x="${f(lx)}" y="${f(ly)}" text-anchor="${if (right) "start" else "end"}">${esc(text)}</text>\n"""
   }
 
-  private val Style =
+  private[batch] val Style =
     """<style>
       |text{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:12px}
       |.title{font-size:16px;font-weight:600}.small{font-size:11px}
@@ -259,9 +259,9 @@ object EvalCharts {
       |</style>
       |""".stripMargin
 
-  private def f(v: Double): String = "%.1f".formatLocal(Locale.ROOT, v)
+  private[batch] def f(v: Double): String = "%.1f".formatLocal(Locale.ROOT, v)
 
-  private def esc(s: String): String =
+  private[batch] def esc(s: String): String =
     s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
 
   /** Log scale for bytes, with ticks at 1, 10 and 100 of each binary unit (1 KB, 10 KB, 100 KB, 1 MB …). */

@@ -290,19 +290,55 @@ object InsightQuery {
   val PeakHours     = "peak_hours"     // rows: PeakHourRow
   val TrendDuration = "trend_duration" // rows: TrendDurationRow
   val TopCategories = "top_categories" // rows: CategoryCountRow
-  val TrendingLead  = "trending_lead"  // rows: defined in STA-14, once a GitHub Trending archive for the date is confirmed
+  val TrendingLead  = "trending_lead"  // rows: TrendingLeadRow
 
   val All: Set[String] = Set(PeakHours, TrendDuration, TopCategories, TrendingLead)
 }
 
-/** Events of one type in one hour of the day (UTC, 0 to 23). */
-final case class PeakHourRow(hour: Int, eventType: String, events: Long)
+/** Events of one type in one hour of the day (UTC, 0 to 23). A type with no events in an hour has no row.
+  *
+  * @param windows 5-minute windows stored for that hour: 12 when it is complete. The last windows of a
+  *                replay stay open (no later event closes them), so compare hours by `events / windows`.
+  */
+final case class PeakHourRow(hour: Int, eventType: String, events: Long, windows: Int)
 
-/** How long one alert lasted: from its start until it closed. */
+/** How long one alert lasted: from its start until it closed. Alerts still active are left out. */
 final case class TrendDurationRow(repo: String, alertId: String, start: Instant, end: Instant, durationMinutes: Long)
 
-/** Alerts per LLM category. */
+/** Alerts per LLM category.
+  *
+  * @param category one of [[AlertCategory]], or [[CategoryCountRow.Unexplained]]
+  */
 final case class CategoryCountRow(category: String, alerts: Long)
+
+object CategoryCountRow {
+
+  /** Alerts the LLM has not explained: no answer yet, or a repo with no README and no description. */
+  val Unexplained = "unexplained"
+}
+
+/** One repo of GitHub's Trending page (all languages, "today") on the day or the day after, against our alerts.
+  * The page is only known from archived snapshots, a few a day, so times are when it was first seen there.
+  *
+  * @param repo            the repo name as on the Trending page
+  * @param firstTrendingAt first snapshot that lists it; snapshots start the day before
+  * @param alreadyTrending listed before the day started, so whether we were earlier can't be known
+  * @param peakAttention   highest attention in one 5-minute window of the day (0 with no star or fork)
+  * @param alertId         its first alert of the day; None if it never alerted
+  * @param alertStart      that alert's start
+  * @param hoursEarlier    `firstTrendingAt` - `alertStart` in hours, negative if Trending was first. An upper
+  *                        bound, since the repo was listed some time before the snapshot. None without an alert
+  *                        or when `alreadyTrending`
+  */
+final case class TrendingLeadRow(
+    repo: String,
+    firstTrendingAt: Instant,
+    alreadyTrending: Boolean,
+    peakAttention: Long,
+    alertId: Option[String],
+    alertStart: Option[Instant],
+    hoursEarlier: Option[Double]
+)
 
 // ---------------------------------------------------------------------------------------------
 // status: exactly one document. Writer: the producer. Read by the future web badge.

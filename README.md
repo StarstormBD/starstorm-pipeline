@@ -35,7 +35,8 @@ docker compose --profile pipeline up -d --build
 
 # 6. Batch jobs, when needed
 docker compose --profile batch run --rm batch-baselines   # before the replay: baselines from 10-11 March
-docker compose --profile batch run --rm batch-insights    # after the replay
+docker compose --profile batch run --rm batch-insights    # after the replay and the explainer: the day's four insights
+sbt "batch/runMain starstorm.batch.insights.InsightCharts"   # then their charts and tables -> data/insights/
 docker compose --profile batch run --rm batch-eval        # accuracy runs, approximate vs exact -> eval_runs
 sbt "batch/runMain starstorm.batch.eval.EvalCharts"       # then the error-vs-memory charts -> data/accuracy/
 ```
@@ -67,6 +68,9 @@ scripts/live-baselines.sh
 
 # 4. The pipeline, once step 3 has printed "Baselines done"
 docker compose --profile pipeline up -d --build
+
+# 5. Optional, in its own terminal: the day's insights, now and then every hour at 10 past
+scripts/live-insights.sh
 ```
 
 The producer downloads each new hour into `data/` as soon as GH Archive publishes it (about 5 minutes after the hour ends) and sends it at once, so results run about an hour behind real time. In between, the `status` document shows the last hour sent (`lastFile`), when the next one is expected (`nextFileExpectedAt`) and `delayed: true` once it is 30 minutes late. An hour that never arrives is logged and skipped when a later one is out. After a restart, the producer goes on from the hour after `lastFile`.
