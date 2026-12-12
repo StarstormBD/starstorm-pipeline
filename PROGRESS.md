@@ -209,8 +209,18 @@ Last updated: 2026-12-12 by Omar
 
   All module tests run on 12 Dec (Windows): common 16, producer 32, explainer 14, streaming 54, batch 104 of 105, enricher 167 of 170 (2 skipped without a test Kafka). The 2 failures are in tests that assume Linux, not in the code; see Next.
 
+- 2026-12-12: STA-23 measured at 10x and 50x on Omar's PC, full pipeline (branch `feature/sta-23-stress-test`); the ticket stays open for 10x on an 8 GB laptop. Report: [`documents/stress-test.md`](documents/stress-test.md).
+  - 10x: sustained. Every query keeps up, 282 of 285 windows and 254 of 255 alerts within 30 s of the watermark (N2), windows, `repo_windows` and all 255 alerts identical to the STA-14 run. The enricher and explainer kept up too
+  - 50x: not sustained. `q1-windows` processed 2,550 events/s of 3,471, was up to 1.56M events behind and caught up 3.7 min after the replay; the other four queries kept up. 143 of 285 windows and 116 of 257 alerts took over 30 s (N2)
+  - The same image with only producer, Q1 and Q2 (the STA-14 run) keeps up at 50x: median 8.8 s from the closing event to MongoDB, against 327 s. The limit is 6 cores and the memory, shared by everything
+  - 50x: all 285 windows and 267,982 `repo_windows` rows identical to the STA-14 run, but 257 alerts instead of 255: 3 repos wrong, because Q2 read a later window of a repo before an earlier one (see Next)
+  - The containers use about 6.2 GB at both speeds, so we expect the full pipeline not to fit on an 8 GB laptop with the current settings
+
 ## Next
 
+- [ ] Ahmed and Remaa: alerts can come out wrong when Q1 falls behind (STA-23). Q1 writes several windows of a repo to `repo-windows` out of order, and if Q2 reads the write half done it skips the earlier window or closes the alert too early. Proposed, not tested: in `WindowsSink.publishRepoWindows`, partition by repo and sort by `windowStart` before writing. Details: [`documents/stress-test.md`](documents/stress-test.md#wrong-alerts-for-3-repos-at-50x)
+- [ ] STA-23: 10x run on an 8 GB laptop, with smaller memory settings or only the producer, Q1 and Q2 (2.4 hours; nobody named yet), and 50x again with the enricher limited to one core
+- [ ] Omar: before the final replay below, note that a full-pipeline run at 50x gave wrong alerts for 3 repos and one at 10x got all 255 right. Use 10x, or start the enricher, explainer and Q3 after the replay, and check for 255 alerts
 - [ ] Ahmed, Remaa and Reem read [`documents/contracts.md`](documents/contracts.md) (their "For review" points) and reply on STA-5; any change → follow-up ticket
 - [ ] Set `dev` as the default branch and protect `main` and `dev` on GitHub
 - [ ] Invite Ahmed, Reem and Remaa to the org; add `CODEOWNERS` with their GitHub usernames
