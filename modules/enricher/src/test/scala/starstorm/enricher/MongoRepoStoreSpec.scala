@@ -10,11 +10,11 @@ import com.mongodb.{ErrorCategory, MongoWriteException, ServerAddress, WriteErro
 import com.mongodb.client.model.{CreateCollectionOptions, Filters, UpdateOptions, ValidationOptions}
 import org.bson.{BsonDocument, Document}
 
+import starstorm.common.lsh.LshIndex
 import starstorm.common.model.{EnrichReason, EnrichStatus, RepoToEnrich, TextSource}
 import starstorm.common.mongo.Collections
 import starstorm.enricher.embed.{Embedder, FakeEmbedder}
 import starstorm.enricher.github.GitHubRepo
-import starstorm.enricher.lsh.LshIndex
 
 /** RepoEnricher + MongoRepoStore against a real MongoDB (skipped without one), plus the retry rule. */
 class MongoRepoStoreSpec extends MongoTestSupport {

@@ -1,4 +1,4 @@
-package starstorm.enricher.lsh
+package starstorm.common.lsh
 
 import java.time.Instant
 

@@ -2,10 +2,10 @@ package starstorm.enricher
 
 import java.time.Instant
 
+import starstorm.common.lsh.LshIndex
 import starstorm.common.model.{EnrichReason, RepoToEnrich, TextSource}
 import starstorm.enricher.embed.Embedder
 import starstorm.enricher.github.GitHubRepo
-import starstorm.enricher.lsh.LshIndex
 
 /** Makes repos searchable (F12, R12): picks the text, embeds it, computes its LSH band keys and stores
   * them with the enricher's other fields.

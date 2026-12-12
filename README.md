@@ -86,6 +86,7 @@ sbt producer/run
 sbt producer/test
 sbt "streaming/runMain starstorm.streaming.windows.WindowsJob"
 sbt "batch/runMain starstorm.batch.eval.EvalRunner hll --repeats=1"   # one structure's accuracy runs
+# lsh is not in the plain run: it has its own entry point (starstorm.batch.eval.LshExperiment), needs its corpus and embeddings, JDK 21 and -Xmx8g; see documents/search-evaluation.md
 ```
 
 sbt doesn't read `.env`, so set any variables in your shell or IDE run configuration. On Windows, Spark streaming checkpoints need `HADOOP_HOME` pointing to a folder with `bin/winutils.exe`.

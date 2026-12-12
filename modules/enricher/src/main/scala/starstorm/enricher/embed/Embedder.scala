@@ -2,7 +2,7 @@ package starstorm.enricher.embed
 
 /** Turns a repo's searchable text (its README, or the description from its CreateEvent) into an
   * embedding (F12, R12). The result is stored in `repos.embedding` and fed to
-  * [[starstorm.enricher.lsh.LshIndex]] for the band keys.
+  * [[starstorm.common.lsh.LshIndex]] for the band keys.
   *
   * The real implementation runs all-MiniLM-L6-v2 (384 numbers, documents/contracts.md); tests use a fake.
   * Pass one in through the enricher's constructor. An embedder may hold a loaded model, so call `close`

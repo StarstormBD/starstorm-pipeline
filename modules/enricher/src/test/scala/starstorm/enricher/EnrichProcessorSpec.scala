@@ -3,10 +3,10 @@ package starstorm.enricher
 import java.time.{Instant, ZoneOffset}
 
 import starstorm.common.enrich.{EnrichedRepos, ExactEnrichedRepos}
+import starstorm.common.lsh.LshIndex
 import starstorm.common.model.{EnrichReason, EnrichStatus, RepoToEnrich, TextSource}
 import starstorm.enricher.embed.{Embedder, FakeEmbedder}
 import starstorm.enricher.github._
-import starstorm.enricher.lsh.LshIndex
 
 /** EnrichProcessor's decisions, with fakes only: a scripted GitHub, an in-memory `repos`, a fake embedder. */
 class EnrichProcessorSpec extends munit.FunSuite {

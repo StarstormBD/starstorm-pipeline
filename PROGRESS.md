@@ -1,6 +1,6 @@
 # Progress
 
-Last updated: 2026-12-10 by Reem
+Last updated: 2026-12-12 by Reem
 
 **Current phase: Build.** Contracts (STA-5) and the stack (STA-6) are ready, so feature tickets can start. GitHub housekeeping (default branch, CODEOWNERS) is still open.
 
@@ -23,7 +23,7 @@ Last updated: 2026-12-10 by Reem
 | A. Ingestion and platform (Kafka, docker-compose, producer, live mode, insights, accuracy tool, Bloom filter) | Omar | In progress: contracts, stack, replay producer (STA-7), live mode (STA-12), the accuracy tool's runner (STA-11) and the Bloom filter (STA-22, `feature/sta-22-bloom-filter`, not merged yet) done; STA-11 is complete when each structure's experiment is in |
 | B. Streaming counts (windows, HLL, CMS top 10, attention score) | Ahmed | Q1 window counts (STA-8), Q3 attention score (STA-17), HyperLogLog distinct users (STA-15) and Count-Min top 10 (STA-16) done |
 | C. Alerts (baselines, alert episodes, star-farm CMS, LLM explainer) | Remaa | Baselines (STA-9, PR #7), alert episodes (STA-18, PR #8) and star-farm CMS with the suspicious badge (STA-19, PR #14) done; LLM explainer (STA-20) in review |
-| D. Enrichment and similarity (enricher, embeddings, LSH, similar repos) | Reem | In progress: F12 core merged; F6 enricher (GitHub client, `EnricherMain`, Kafka, config, Docker) done on `feature/F6-github-enricher`, not merged yet; next the `lsh` accuracy experiment (STA-13) and similar repos |
+| D. Enrichment and similarity (enricher, embeddings, LSH, similar repos) | Reem | In progress: F12 core merged; F6 enricher (GitHub client, `EnricherMain`, Kafka, config, Docker) done on `feature/F6-github-enricher`, not merged yet; F12 similar/search and the `lsh` accuracy experiment (STA-13) done on `feature/F12-similar-search`, not merged yet; results in `documents/search-evaluation.md`: recall@10 at production 16 × 8 is 0.64 (20k) and 0.73 (100k); search precision@5 is 0.14 strict, with 0.65 as a lenient upper bound (AI-assisted judgments based on descriptions only, reviewed by a project contributor.) |
 
 ## Done
 
@@ -58,7 +58,7 @@ Last updated: 2026-12-10 by Reem
   - each window reached MongoDB 0.5–1 s after the watermark passed it (N2: 30 s); after the restart Q1 caught up 5 windows in 20 s
 - 2026-12-07: F12 core done (branch `feature/F12-embedder-lsh`, not merged yet), in `modules/enricher`:
   - `embed/`: `Embedder` trait (384 numbers, `Embedder.checked`) and `MiniLmEmbedder` (all-MiniLM-L6-v2 ONNX run by DJL 0.41.0: 256 tokens, mean pooling, L2 normalization)
-  - `lsh/`: `LshIndex` (16 bands × 8 bits, band keys as in contracts.md) and `LshConfigStore` (writes `lsh_config` once, then only reads it; safe when several enrichers start together)
+  - `lsh/`: `LshIndex` (16 bands × 8 bits, band keys as in contracts.md; moved on 2026-12-11 to `modules/common/src/main/scala/starstorm/common/lsh/LshIndex.scala`, package `starstorm.common.lsh`, so the batch accuracy tool can use it) and `LshConfigStore` (writes `lsh_config` once, then only reads it; safe when several enrichers start together)
   - `RepoEnricher` and `MongoRepoStore`: embedding, `textSource` and `lshBands` written together with `$set`/upsert on the enricher's fields only; `lshBands` index; a late description-only message never replaces data from GitHub
   - `build.sbt` (enricher only): DJL libraries, munit, tests in a forked JVM; `scripts/download-model.sh` (pinned model files into `data/models/`, gitignored)
 
@@ -210,8 +210,9 @@ Last updated: 2026-12-10 by Reem
 - [ ] Tell Remaa: in live mode `scripts/live-baselines.sh` reruns the baselines every night at 00:30 UTC and then restarts `q2-alerts`, since Q2 loads baselines only at start (STA-12). Nothing to change in Q2
 - [x] Reem (integration): in `EnricherMain`, build the checker with `EnrichedRepos.load(database, config.enrich)` (STA-22; `enrich.checker` is now `bloom`) and log its `toString`; call `add` once a repo is `fetched` or `not_found`; on `mightContain == true`, confirm with `repos.enrichStatus` before skipping
 - [ ] Everyone, after pulling STA-22: run `sbt clean assembly` once. sbt-assembly 2.3.0 doesn't notice a dependency that arrives through `common` (here `spark-sketch`) and reuses its old list: the enricher jar would miss `BloomFilter` and fail at startup. A clean build includes it
-- [ ] Each structure owner (STA-11, F8): write one `Experiment` in `modules/batch/.../eval/` with 3+ settings and add it to `Experiments.All`, in your own PR. Copy `ExampleExperiment` (tests). Ahmed: `hll` (STA-15) and `cms_top10` (STA-16), both done; Remaa: `cms_star_farm` (STA-19), done; Omar: `bloom` (STA-22), done; Reem: `lsh` (STA-13). Try yours alone with `sbt "batch/runMain starstorm.batch.eval.EvalRunner <structure> --repeats=1"`
+- [ ] Each structure owner (STA-11, F8): write one `Experiment` in `modules/batch/.../eval/` with 3+ settings and add it to `Experiments.All`, in your own PR. Copy `ExampleExperiment` (tests). Ahmed: `hll` (STA-15) and `cms_top10` (STA-16), both done; Remaa: `cms_star_farm` (STA-19), done; Omar: `bloom` (STA-22), done; Reem: `lsh` (STA-13), done on `feature/F12-similar-search`; not in `Experiments.All` (decided 2026-12-12, so a plain `batch-eval` never needs its files or 8 GB): run it with `sbt "batch/runMain starstorm.batch.eval.LshExperiment --date=2025-03-12 --repeats=3"` after `LshCorpus` and `EmbedCorpus embed` (see `documents/search-evaluation.md`). Try yours alone with `sbt "batch/runMain starstorm.batch.eval.EvalRunner <structure> --repeats=1"`
 - [ ] Omar, after the 12 March replay with all experiments in: `docker compose --profile batch run --rm batch-eval`, then `sbt "batch/runMain starstorm.batch.eval.EvalCharts"`; check US5 scenario 1 (3+ settings per structure) and put the charts in the report
+  - LSH is not in `batch-eval`: it has its own entry point, and only running it fills the `lsh` `eval_runs` records the Accuracy page shows. Before `EvalCharts`, against the same MongoDB: `sbt --java-home "$J21" "batch/runMain starstorm.batch.eval.LshExperiment --date=2025-03-12 --repeats=3"` (JDK 21; it needs the corpus and embedding files under `data/eval/lsh/` and about 8 GB, see `documents/search-evaluation.md`)
 
 ## Decisions
 
@@ -293,3 +294,5 @@ Last updated: 2026-12-10 by Reem
 - Live feed is too thin for alerts (STA-12). On 7–9 Dec GH Archive had about 4,000 events an hour (195,925 in 49 hour files), with about 176 stars and 35 forks an hour across all repos, not the ~15,000 events ERD §2 gives. In 2 live hours the busiest repo reached attention 2 in a 5-minute window, so under `spike.minScore = 10` no alert opens (US8 scenario 1 says windows, top 10 and alerts appear). Options: keep the thresholds and show alerts only in the replay; or a lower live floor for the demo (would need a separate setting, since the replay is tuned at 10). Team to decide. ERD §2's figure should be updated either way.
 
 - LSH scaling test (STA-13): only about 2,756 new repos per hour carry a description in 2025-03-12-15, not ~10k as ERD §7 assumes. The 20k and 100k points need more replayed hours than planned (a full day gives about 66k), or other hours. Reem to decide. Measured on 12 March: 49,990 new repos with a description in the whole day, after dropping bots and duplicates (STA-8).
+  - Decided 2026-12-11 (Reem): the corpus is Q1's description-only requests of 10–12 March (145,588 repos, last request per repo), sampled stratified by day; 20k ⊂ 100k. Result: production 16 × 8 reaches recall@10 0.64 (20k) and 0.73 (100k), below 0.8; a layout change (e.g. 21 × 6) is for the team to decide. Details and limitations in `documents/search-evaluation.md`.
+  - 2026-12-12 (evaluation only, approved by Omar): 21 bands × 6 bits on the first 126 production hyperplanes reaches recall@10 0.894 (20k) and 0.940 (100k), but compares 38 % of the corpus per query (16 × 8: 10.6 %), so it is only about 2× faster than exact search. Production stays at 16 × 8 until the team decides; adopting 21 × 6 needs a new `lsh_config`, recomputed `lshBands` and the same change in the Python API. Run with `LshCandidateExperiment`.

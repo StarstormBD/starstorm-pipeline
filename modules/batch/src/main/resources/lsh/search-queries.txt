@@ -1,0 +1,23 @@
+# The 20 written queries of the search evaluation (F12, ERD §8; approved 11 Dec 2026).
+# One per line. Read by LshExperiment (batch) and embedded by EmbedCorpus (enricher). Changing them means
+# embedding them again.
+MCP server that lets an LLM query a PostgreSQL database
+Python framework for orchestrating multi-agent LLM workflows
+fast command-line file search tool written in Rust
+accessible React component library styled with Tailwind CSS
+Kubernetes operator that automates database backups
+Discord bot for server moderation and role assignment
+Telegram bot that downloads YouTube videos
+chatbot that answers questions about PDF documents using retrieval-augmented generation
+web scraper that tracks Amazon product prices
+deep learning model that detects plant diseases from leaf images
+REST API for a to-do app with Node.js, Express and MongoDB
+Flutter app for tracking personal expenses
+self-hosted vector database for semantic search over embeddings
+ERC-20 token smart contract in Solidity
+Minecraft server plugin that adds an economy system
+real-time dashboard for stock market data
+browser extension that blocks distracting websites
+2D platformer game made with Unity in C#
+Neovim configuration in Lua with LSP and autocompletion
+speech-to-text transcription app using OpenAI Whisper
