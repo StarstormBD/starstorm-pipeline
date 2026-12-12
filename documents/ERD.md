@@ -241,7 +241,8 @@ starstorm-pipeline/
     │   ├── kafka/        Topics.scala
     │   ├── mongo/        Collections.scala
     │   ├── config/       StarStormConfig.scala
-    │   └── enrich/       EnrichedRepos trait, ExactEnrichedRepos, BloomEnrichedRepos
+    │   ├── enrich/       EnrichedRepos trait, ExactEnrichedRepos, BloomEnrichedRepos
+    │   └── lsh/          LshIndex: LSH band keys from the lsh_config hyperplanes (Reem)
     ├── producer/     Omar
     │   ├── source/       EventSource, ReplaySource, GhArchiveLiveSource
     │   └── Trim.scala, ProducerMain.scala
@@ -256,8 +257,8 @@ starstorm-pipeline/
     │   ├── insights/     Omar (F7 insights)
     │   └── eval/         Omar: EvalRunner and eval_runs writer; one experiment file
     │                     per structure by its owner (F8)
-    ├── enricher/     Reem: github/ (GitHubClient, RestGitHubClient), embed/, lsh/,
-    │                 similar/, EnricherMain (F6, F12)
+    ├── enricher/     Reem: github/ (GitHubClient, RestGitHubClient), embed/,
+    │                 lsh/ (LshConfigStore), similar/, EnricherMain (F6, F12)
     └── explainer/    Remaa: llm/ (LlmClient, GroqClient, NoopLlmClient),
                       ExplainerMain (F10)
 ```
@@ -285,7 +286,7 @@ starstorm-pipeline/
 | Bloom filter             | Skip repos already enriched without storing the full list (and drop repeated events if the Events API poller is added) | BloomFilter.create: n = 50,000, p = 1% → 479k bits (about 59 KB), 7 hashes                               | exact hash set              |
 | Random-hyperplane LSH    | Find READMEs similar to a query or a repo without comparing against every stored repo                                  | 128 random hyperplanes in 16 bands of 8 bits: a pair with cosine 0.8 shares a band about 94% of the time | exact cosine over all repos |
 
-**How we measure.** Each structure runs over the 12 March test replay at several settings (for example CMS width 500–5,000, HLL rsd 0.01–0.05, LSH 4–12 bits per band). For each run we record error (relative error, top-10 overlap, false-positive rate or recall@10), memory and time against the exact computation, and plot error against memory. For LSH we also plot query time and recall@10 as the number of searchable repos grows: about 2k README repos plus about 10k description-only new repos per GitHub hour, so the 20k and 100k points use real data from roughly 2 and 10 replayed hours.
+**How we measure.** Each structure runs over the 12 March test replay at several settings (for example CMS width 500–5,000, HLL rsd 0.01–0.05, LSH 4–12 bits per band). For each run we record error (relative error, top-10 overlap, false-positive rate or recall@10), memory and time against the exact computation, and plot error against memory. For LSH we also plot query time and recall@10 as the number of searchable repos grows, at 20k and 100k repos. One GitHub hour gives far fewer than the 20k needed (about 2,750 description-only new repos), so the LSH corpus comes from the GH Archive files of 10–12 March 2025 instead of the replay. It holds every description-only new repo Q1 would send in those three days (Q1's own bot, duplicate and description rules; the last request per repo), 145,588 repos. They are put in a deterministic order stratified by day (seed 20261211), and the 20k and 100k datasets are the first 20,000 and 100,000 rows, so 20k ⊂ 100k and both keep the three days in proportion. All are embedded from their descriptions (see `documents/search-evaluation.md`).
 
 ## 8. Verification
 

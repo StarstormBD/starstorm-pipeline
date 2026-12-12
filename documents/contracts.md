@@ -12,6 +12,7 @@ This file says exactly what goes into every Kafka topic and every MongoDB collec
 | Collection names and `_id` builders | `common/mongo/Collections.scala` (`Collections`, `Ids`) |
 | Config shape | `common/config/StarStormConfig.scala` |
 | "Already enriched?" interface | `common/enrich/EnrichedRepos.scala` |
+| LSH band keys from the `lsh_config` hyperplanes | `common/lsh/LshIndex.scala` |
 
 ## Three similar names
 
@@ -314,6 +315,30 @@ trait EnrichedRepos {
 - `true` means "probably". A Bloom filter can wrongly say yes but never wrongly no, so confirm with `repos.enrichStatus` before skipping.
 - On startup, build it with `EnrichedRepos.load(database, config.enrich)`: the checker `enrich.checker` names, holding every repo of `repos` already `fetched` or `not_found` (names streamed from MongoDB, only `_id` read). Its `toString` is a line for the log.
 - Two implementations, both in `common/enrich/EnrichedRepos.scala`: `BloomEnrichedRepos` (Spark's `util.sketch.BloomFilter`, sized by `enrich.bloomExpectedRepos` and `enrich.bloomFpp`; the default since STA-22) and `ExactEnrichedRepos` (a hash set, `enrich.checker = exact`). `EnrichedRepos.create(config.enrich, names)` builds either from a list of names.
+
+## Search: free text and similar repos
+
+Semantic search (F12, FR-014, US6) has two lookups: **free-text search** (a query typed by the user) and **similar repos** (the repos most like one stored repo). The Scala reference implementation is `enricher/similar/SimilarRepos.scala` (CLI: `SearchMain`); the future Python API must give the same results from the same data.
+
+**Searchable repo.** A `repos` document with `embedding` (384 numbers), `textSource` and `lshBands`, written together by the enricher. `enrichStatus` is not read: a `not_found` repo that kept its embedding is searchable like any other.
+
+**Query embedding.**
+- Free text: the trimmed, non-blank query embedded with the same model and preprocessing as the stored repos: all-MiniLM-L6-v2 (`data/models/all-MiniLM-L6-v2`), its `tokenizer.json`, cut to 256 tokens, mean pooling over the attention mask, L2 normalization (`MiniLmEmbedder`).
+- Similar repos: the source repo's stored `embedding`, as it is (not embedded again).
+
+**Steps**, the same for both lookups:
+1. **Band keys**: from the query embedding with the stored `lsh_config` hyperplanes and the rule in [`lsh_config`](#lsh_config-enricher-once) (16 keys). Search only reads `lsh_config`: if there is none it fails, and it never creates or changes one.
+2. **Candidates**: every searchable repo whose `lshBands` contains at least one of those keys, one indexed query: `{lshBands: {$in: keys}}`, plus `_id ≠ source` for similar repos. Each repo once, however many keys it shares.
+3. **Exact re-ranking**: the cosine similarity `dot(q, e) / (|q| |e|)` of the query embedding with each candidate's stored embedding (stored embeddings have length 1, so this is their dot product). A candidate whose embedding is not 384 numbers, holds NaN or infinite numbers, or is all zeros is skipped.
+4. **Result**: at most 10, highest score first; equal scores by `_id` (repo name), A to Z. No minimum score: every candidate is ranked.
+
+**Ties.** The name order applies only when two computed scores are exactly equal (the same double). Scala and Python may round the last digits of a score slightly differently, so two near-equal scores can come out in a different order in the two implementations. No tolerance is applied: scores are compared as computed.
+
+**Each result**: the repo name, its score and a label from `textSource`: `README` for `readme`, `description only` for `description`.
+
+**No results.**
+- No repo shares a band key with the query: an empty list (US6 scenario 2), not an error.
+- Similar repos of a repo not in `repos`, or of one without a usable embedding (only Q1 fields, nothing to embed, or a damaged embedding): reported as such, so the caller can tell these apart from an empty list.
 
 ## Changing a contract
 

@@ -10,7 +10,8 @@ package starstorm.batch.eval
   *   cms_top10        Ahmed   STA-16
   *   cms_star_farm    Remaa   STA-19
   *   bloom            Omar    STA-22
-  *   lsh              Reem    STA-13
+  *   lsh              Reem    STA-13   not in All: LshExperiment.main runs it on its own (it needs the
+  *                                     files under data/eval/lsh/ and about 8 GB; see LshExperiment)
   * }}}
   */
 object Experiments {
@@ -19,7 +20,7 @@ object Experiments {
     HllExperiment,
     CmsTop10Experiment,
     StarFarmExperiment,
-    BloomExperiment,
-    // LshExperiment,
+    BloomExperiment
+    // lsh: not here; LshExperiment.Registered, run with LshExperiment.main
   )
 }

@@ -7,6 +7,7 @@ import scala.collection.JavaConverters._
 
 import org.bson.Document
 
+import starstorm.common.lsh.LshIndex
 import starstorm.common.mongo.{Collections, Ids}
 import starstorm.enricher.MongoTestSupport
 
@@ -90,6 +91,36 @@ class LshConfigStoreSpec extends MongoTestSupport {
     needsMongo()
     configs.insertOne(new Document("_id", Ids.LshConfig).append("seed", 1L))
     intercept[IllegalArgumentException](new LshConfigStore(db).loadOrCreate(seed = 1L))
+  }
+
+  test("load (read only): no lsh_config gives a clear error and creates nothing") {
+    needsMongo()
+    val e = intercept[IllegalStateException](new LshConfigStore(db).load())
+    assert(e.getMessage.contains("no lsh_config document yet"), e.getMessage)
+    assertEquals(configs.countDocuments(), 0L)
+    assert(!db.listCollectionNames().asScala.toSet.contains(Collections.LshConfig), "load must not create the collection")
+  }
+
+  test("load (read only): returns the stored hyperplanes and leaves the document unchanged") {
+    needsMongo()
+    val created = new LshConfigStore(db).loadOrCreate(seed = 42L, now = now)
+    val before  = configs.find().first()
+    val loaded  = new LshConfigStore(db).load()
+    assertEquals((loaded.seed, loaded.dim, loaded.bands, loaded.rowsPerBand), (42L, 384, 16, 8))
+    sameKeys(created, loaded)
+    assertEquals(configs.countDocuments(), 1L)
+    assertEquals(configs.find().first(), before)
+  }
+
+  test("load (read only): a malformed or wrong-size stored config is refused, not replaced") {
+    needsMongo()
+    configs.insertOne(LshConfigStore.toBson(LshIndex.create(seed = 1L, dim = 10).toDoc(now)))
+    intercept[IllegalArgumentException](new LshConfigStore(db).load())
+    configs.drop()
+    val broken = new Document("_id", Ids.LshConfig).append("seed", 1L)
+    configs.insertOne(broken)
+    intercept[IllegalArgumentException](new LshConfigStore(db).load())
+    assertEquals(configs.find().first(), broken)
   }
 
   /** A valid tiny document (2-d, 1 band of 1 row) to break one field at a time. */

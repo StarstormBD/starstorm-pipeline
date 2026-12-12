@@ -11,6 +11,7 @@ import com.mongodb.client.model.Filters
 import org.bson.Document
 import org.slf4j.LoggerFactory
 
+import starstorm.common.lsh.LshIndex
 import starstorm.common.model.LshConfigDoc
 import starstorm.common.mongo.{Collections, Ids}
 import starstorm.enricher.embed.Embedder
@@ -55,6 +56,21 @@ final class LshConfigStore(database: MongoDatabase) {
           s"(seed $seed, ${bands}x$rowsPerBand); using the stored one so existing band keys stay valid"
       )
     index
+  }
+
+  /** The stored LSH index, read only: never creates, changes or deletes the `lsh_config` document. For readers
+    * (search, similar repos), which must use the hyperplanes the stored band keys were computed with.
+    *
+    * @throws IllegalStateException    if there is no `lsh_config` yet (the enricher creates it at its first start)
+    * @throws IllegalArgumentException if the stored document is malformed or not for [[Embedder.Dim]]-number embeddings
+    */
+  def load(): LshIndex = {
+    val stored = Option(collection.find(Filters.eq("_id", Ids.LshConfig)).first()).getOrElse(
+      throw new IllegalStateException(
+        s"no ${Collections.LshConfig} document yet: start the enricher once (it creates it), then search"
+      )
+    )
+    LshConfigStore.checkDim(LshIndex.fromDoc(LshConfigStore.fromBson(stored)))
   }
 }
 

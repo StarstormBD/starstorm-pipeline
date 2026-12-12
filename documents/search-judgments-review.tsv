@@ -1,0 +1,101 @@
+query_id	query	rank	repo	category	strict	lenient	reason
+1	MCP server that lets an LLM query a PostgreSQL database	1	nbbaier/mcp-turso	not_relevant	0	0	MCP server for a different database (Turso / LibSQL), not PostgreSQL
+1	MCP server that lets an LLM query a PostgreSQL database	2	Fewsats/fewsats-mcp	insufficient_evidence	0	1	an MCP server; no database or PostgreSQL stated
+1	MCP server that lets an LLM query a PostgreSQL database	3	dwiHard/test-mcp	insufficient_evidence	0	1	a test MCP server implementation; no database or PostgreSQL stated
+1	MCP server that lets an LLM query a PostgreSQL database	4	joelhooks/logseq-mcp-tools	not_relevant	0	0	MCP server for a Logseq graph, not a database query tool
+1	MCP server that lets an LLM query a PostgreSQL database	5	alejandro-ao/mcp-server-example	not_relevant	0	0	MCP server for searching documentation, not querying a database
+2	Python framework for orchestrating multi-agent LLM workflows	1	thomasahle/agent_examples	not_relevant	0	0	examples and comparisons of agent frameworks, not a framework
+2	Python framework for orchestrating multi-agent LLM workflows	2	Llumo-AI/AI-Agents-RAG-Recipes	not_relevant	0	0	a collection of recipes, not a framework
+2	Python framework for orchestrating multi-agent LLM workflows	3	deepskandpal/LangChef	insufficient_evidence	0	1	an LLM workflow platform; neither multi-agent nor Python stated
+2	Python framework for orchestrating multi-agent LLM workflows	4	manavgup/llm-clients	not_relevant	0	0	a client package for calling LLM providers, not workflow orchestration
+2	Python framework for orchestrating multi-agent LLM workflows	5	hamzaelgh/aiops-itsm	not_relevant	0	0	an ITSM workflow automation application, not an LLM agent framework
+3	fast command-line file search tool written in Rust	1	VectorInstitute/nano-vectordb-rs	not_relevant	0	0	a vector database, not a file search tool
+3	fast command-line file search tool written in Rust	2	wyattgill9/utils	insufficient_evidence	0	1	Rust development utilities; file search and command line not stated
+3	fast command-line file search tool written in Rust	3	JesusButForGayPeople/rust-template	not_relevant	0	0	a Rust app template, not a file search tool
+3	fast command-line file search tool written in Rust	4	sergsadkov/searcher	insufficient_evidence	0	1	searches files; neither Rust nor command-line stated
+3	fast command-line file search tool written in Rust	5	J8natan/RustDuke	not_relevant	0	0	a Rust learning repository
+4	accessible React component library styled with Tailwind CSS	1	sptyogesh/Job-Portal	insufficient_evidence	0	1	React and Tailwind stated; not stated to be a component library
+4	accessible React component library styled with Tailwind CSS	2	AnujNigam12/HoloSquad-Frontend	insufficient_evidence	0	1	React and Tailwind stated; not stated to be a component library
+4	accessible React component library styled with Tailwind CSS	3	MuhammadFahad27/Portfolio-with-React-JS	insufficient_evidence	0	1	React and Tailwind stated; not stated to be a component library
+4	accessible React component library styled with Tailwind CSS	4	krishna9787/react-bucket-list	not_relevant	0	0	an app built with React and Tailwind, not a component library
+4	accessible React component library styled with Tailwind CSS	5	Brestok/localHero	insufficient_evidence	0	1	React and Tailwind stated; not stated to be a component library
+5	Kubernetes operator that automates database backups	1	levonxyz/sqlite-operator	insufficient_evidence	0	1	Kubernetes operator managing SQLite databases; backups not stated
+5	Kubernetes operator that automates database backups	2	datum-cloud/telemetry-services-operator	not_relevant	0	0	Kubernetes operator for telemetry services, not database backups
+5	Kubernetes operator that automates database backups	3	speedyspikes/kuby	not_relevant	0	0	config backups of a 3D printer, not a Kubernetes operator
+5	Kubernetes operator that automates database backups	4	veith4f/scropt	insufficient_evidence	0	1	a Kubernetes script operator; databases and backups not stated
+5	Kubernetes operator that automates database backups	5	Rimi04source/K8s-Application	not_relevant	0	0	an application using Kubernetes, not an operator
+6	Discord bot for server moderation and role assignment	1	Alvaro13131313/alvaro	insufficient_evidence	0	1	"Discord Bot" only; moderation and role assignment not stated
+6	Discord bot for server moderation and role assignment	2	RarchikCreation/Chimmichurri-bot	insufficient_evidence	0	1	"Discord BOT" only; moderation and role assignment not stated
+6	Discord bot for server moderation and role assignment	3	gabighiur/fierarul-OpenAIBot	insufficient_evidence	0	1	"Discord bot" only; moderation and role assignment not stated
+6	Discord bot for server moderation and role assignment	4	hsuanne/FatGooseTrade	insufficient_evidence	0	1	"Discord Bot" only; moderation and role assignment not stated
+6	Discord bot for server moderation and role assignment	5	krystianotto/AWESOM-O	insufficient_evidence	0	1	"Discord bot" only; moderation and role assignment not stated
+7	Telegram bot that downloads YouTube videos	1	timdgn/Youtube_downloader_AWS_Lambda	relevant	1	1	Telegram bot that downloads YouTube videos
+7	Telegram bot that downloads YouTube videos	2	memrook/VideoSaverBot	not_relevant	0	0	downloads from Twitter (X) and Instagram, not YouTube
+7	Telegram bot that downloads YouTube videos	3	user2130981023/Video-To-Telegram	insufficient_evidence	0	1	forwards video links through a Telegram bot to a channel; downloading and YouTube not stated
+7	Telegram bot that downloads YouTube videos	4	btwfosho/telegram-bot	insufficient_evidence	0	1	"telegram bot" only; downloading and YouTube not stated
+7	Telegram bot that downloads YouTube videos	5	ipLance-digital/neuro_ipMan	insufficient_evidence	0	1	"Telegram bot" only; downloading and YouTube not stated
+8	chatbot that answers questions about PDF documents using retrieval-augmented generation	1	noobrishabh/RAG_Application	relevant	1	1	RAG chatbot that answers queries about PDFs
+8	chatbot that answers questions about PDF documents using retrieval-augmented generation	2	PrerikaP1331/pdf_chatbot	insufficient_evidence	0	1	chatbot answering questions from PDFs; retrieval-augmented generation not stated
+8	chatbot that answers questions about PDF documents using retrieval-augmented generation	3	EddyDezuraud/AskMyDocs	relevant	1	1	LLM and RAG chatbot answering from uploaded PDFs and other documents
+8	chatbot that answers questions about PDF documents using retrieval-augmented generation	4	Rahulsunkavalli/-PdfChatbot-Cohere-LLm-React--	insufficient_evidence	0	1	PDF question answering with BERT; retrieval-augmented generation not stated
+8	chatbot that answers questions about PDF documents using retrieval-augmented generation	5	codewithmanas/intellipdf-app	insufficient_evidence	0	1	PDF chatbot platform; question answering and RAG not stated
+9	web scraper that tracks Amazon product prices	1	rennyatwork/2025-webscraper	insufficient_evidence	0	1	a web scraper; Amazon and prices not stated
+9	web scraper that tracks Amazon product prices	2	johnp2003/test-scrape	insufficient_evidence	0	1	web scraping automation; Amazon and prices not stated
+9	web scraper that tracks Amazon product prices	3	VASfuture/sacapy-amazon	insufficient_evidence	0	1	an Amazon scraper; price tracking not stated
+9	web scraper that tracks Amazon product prices	4	Mukta58/Python_Amazon_Sales_Analysis	not_relevant	0	0	analysis of Amazon sales data, not a price-tracking scraper
+9	web scraper that tracks Amazon product prices	5	abusufyan-netizen/Data	insufficient_evidence	0	1	a data scraper site; Amazon and prices not stated
+10	deep learning model that detects plant diseases from leaf images	1	rahul-ks04/Mini-project	insufficient_evidence	0	1	deep learning plant disease detection from images; leaf images not stated
+10	deep learning model that detects plant diseases from leaf images	2	kavivarshini01/Plant-Disease-Detection	relevant	1	1	deep learning (CNN) classifying plant diseases from leaf images
+10	deep learning model that detects plant diseases from leaf images	3	OmSonar10/Mango-leaves-Disease-indetifiyer	relevant	1	1	deep learning (CNN) identifying mango leaf diseases from leaf images
+10	deep learning model that detects plant diseases from leaf images	4	Ramrajkrushn25/RiceLeaf_Disease_Detectioon	insufficient_evidence	0	1	rice leaf images; says machine learning, with CNNs or traditional image processing, so deep learning not confirmed
+10	deep learning model that detects plant diseases from leaf images	5	akila-hm/Deep_Learning_CNN	insufficient_evidence	0	1	plant disease detection with a CNN; leaf images not stated
+11	REST API for a to-do app with Node.js, Express and MongoDB	1	LeonardoTavDev14/API-mongo-jwt	insufficient_evidence	0	1	API with Node.js, Express and MongoDB; to-do not stated
+11	REST API for a to-do app with Node.js, Express and MongoDB	2	LeonardoTavDev14/api-express-mongodb	insufficient_evidence	0	1	API with Node.js, Express and MongoDB; to-do not stated
+11	REST API for a to-do app with Node.js, Express and MongoDB	3	ShankarBirTamang/nodeJsProject	insufficient_evidence	0	1	API with Node.js, Express and MongoDB; to-do not stated
+11	REST API for a to-do app with Node.js, Express and MongoDB	4	Saurav-Kalaskar/RESTful_APIs_NodeJS	insufficient_evidence	0	1	REST APIs with Node.js and Express; MongoDB and to-do not stated
+11	REST API for a to-do app with Node.js, Express and MongoDB	5	Mtvarma21/ONLINE-LEARNING-PALTFORM	insufficient_evidence	0	1	Node.js and MongoDB backend; Express, REST API and to-do not stated
+12	Flutter app for tracking personal expenses	1	simplycodestudio/expenseTracker	insufficient_evidence	0	1	Flutter app for managing expenses; tracking not stated (literal reading)
+12	Flutter app for tracking personal expenses	2	TMGA-WAY/How-much-I-Have	relevant	1	1	Flutter expense tracker
+12	Flutter app for tracking personal expenses	3	subuhh/Expense-Tracker	relevant	1	1	Flutter application that tracks expenses
+12	Flutter app for tracking personal expenses	4	subuhh/Expensetracker	relevant	1	1	Flutter application that tracks expenses
+12	Flutter app for tracking personal expenses	5	aryaman2511/expense-tracker-budgetly	relevant	1	1	expense tracker app built with Flutter
+13	self-hosted vector database for semantic search over embeddings	1	internaldefea/VQLite	insufficient_evidence	0	1	a vector search engine; database and self-hosting not stated
+13	self-hosted vector database for semantic search over embeddings	2	betterbenii/imdb-movies-semantic-search	not_relevant	0	0	a semantic search tool for one movie dataset, not a vector database
+13	self-hosted vector database for semantic search over embeddings	3	azure-bk-solutions/vectorsync	not_relevant	0	0	a pipeline that keeps a vector database fresh, not a vector database
+13	self-hosted vector database for semantic search over embeddings	4	Version2beta/NxDB	insufficient_evidence	0	1	a tensor database; vectors, embeddings and semantic search not stated
+13	self-hosted vector database for semantic search over embeddings	5	aniketddeshmukh/llm-rag-inference	not_relevant	0	0	a RAG pipeline that uses ChromaDB, not a vector database
+14	ERC-20 token smart contract in Solidity	1	eriksol116/Solana-Smart-Contract	not_relevant	0	0	a Solana SPL token contract, not ERC-20
+14	ERC-20 token smart contract in Solidity	2	kulturman/SimpleNFC	not_relevant	0	0	an ERC-721 token, not ERC-20
+14	ERC-20 token smart contract in Solidity	3	yezidajian/mouzhanmai500_27	not_relevant	0	0	a USDT payment system listening to TRC20/ERC20 payments, not a token contract
+14	ERC-20 token smart contract in Solidity	4	Borodutch/merv-contract	insufficient_evidence	0	1	a smart contract; token, ERC-20 and Solidity not stated
+14	ERC-20 token smart contract in Solidity	5	biosphere-rocks/biosr	insufficient_evidence	0	1	a token; ERC-20, smart contract and Solidity not stated
+15	Minecraft server plugin that adds an economy system	1	Summykai/TimeTuner	not_relevant	0	0	Minecraft plugin for world time control, not an economy
+15	Minecraft server plugin that adds an economy system	2	Boomer202122/redesigned-robot	not_relevant	0	0	a Minecraft server, not a plugin
+15	Minecraft server plugin that adds an economy system	3	polarlines/CommerceCraft	not_relevant	0	0	Minecraft donation plugin, not an in-game economy system
+15	Minecraft server plugin that adds an economy system	4	ketanmohate/CurrencyConverter	not_relevant	0	0	a currency converter web page, not Minecraft
+15	Minecraft server plugin that adds an economy system	5	alejopua/pricesmart-api-integration	not_relevant	0	0	a PriceSmart API backend, not Minecraft
+16	real-time dashboard for stock market data	1	ZZHupup7/real-time-stock-dashboard	relevant	1	1	real-time stock data dashboard
+16	real-time dashboard for stock market data	2	WaliaHoque/FinalAssignment	not_relevant	0	0	dashboard of historical stock and revenue data, not real-time
+16	real-time dashboard for stock market data	3	antonisbast/Analyzing-Historical-Stock-Revenue-Data-and-Building-a-Dashboard	not_relevant	0	0	dashboard of historical stock and revenue data, not real-time
+16	real-time dashboard for stock market data	4	mariazay/JupyterNotebook_Analyzing_Historical_Stock	not_relevant	0	0	dashboard of historical stock and revenue data, not real-time
+16	real-time dashboard for stock market data	5	praneeth0810/praneeth0810-Stockmarket-kafkaaws	insufficient_evidence	0	1	real-time stock market data analysis; a dashboard not stated
+17	browser extension that blocks distracting websites	1	tusharshuklaa/mask-it	not_relevant	0	0	hides elements on a page, does not block websites
+17	browser extension that blocks distracting websites	2	dai65527/siteblocker	relevant	1	1	Chrome extension that blocks specified websites
+17	browser extension that blocks distracting websites	3	rushoncrooks/youtube-ad-blocker	not_relevant	0	0	blocks YouTube ads, not websites
+17	browser extension that blocks distracting websites	4	gargs64/YouTube-Shorts-Blocker	not_relevant	0	0	blocks YouTube Shorts, not websites
+17	browser extension that blocks distracting websites	5	cortex225/DeTechtive	not_relevant	0	0	detects the technologies a website uses
+18	2D platformer game made with Unity in C#	1	mirnau/papercut	insufficient_evidence	0	1	Unity 2D platformer; C# not stated
+18	2D platformer game made with Unity in C#	2	MaxHuang2037/Ascent	not_relevant	0	0	a platformer written in assembly, not Unity / C#
+18	2D platformer game made with Unity in C#	3	James-Ribbon/Aura	insufficient_evidence	0	1	a 2D platformer; Unity and C# not stated
+18	2D platformer game made with Unity in C#	4	ZachGreen2000/ClusterOfTime	insufficient_evidence	0	1	a 2D game made in Unity; platformer and C# not stated
+18	2D platformer game made with Unity in C#	5	Yassman04/citygame---Yassman04	insufficient_evidence	0	1	a 2D platforming game; Unity and C# not stated
+19	Neovim configuration in Lua with LSP and autocompletion	1	deltadg/nvim.lua	insufficient_evidence	0	1	Neovim config in Lua; LSP and autocompletion not stated
+19	Neovim configuration in Lua with LSP and autocompletion	2	mustaphouni04/nvim-config	insufficient_evidence	0	1	Neovim config with LSP; Lua and autocompletion not stated
+19	Neovim configuration in Lua with LSP and autocompletion	3	96buh/nvim	insufficient_evidence	0	1	"neovim config" only; Lua, LSP and autocompletion not stated
+19	Neovim configuration in Lua with LSP and autocompletion	4	lizardo-andres12/nvim_config	insufficient_evidence	0	1	"neovim config" only; Lua, LSP and autocompletion not stated
+19	Neovim configuration in Lua with LSP and autocompletion	5	jesdavpet/nvim	insufficient_evidence	0	1	Neovim configuration only; Lua, LSP and autocompletion not stated
+20	speech-to-text transcription app using OpenAI Whisper	1	imgreene/AnyTalk	relevant	1	1	speech dictation app using the OpenAI Whisper API
+20	speech-to-text transcription app using OpenAI Whisper	2	imgreene/AnyTalk-App	relevant	1	1	speech dictation app using the OpenAI Whisper API
+20	speech-to-text transcription app using OpenAI Whisper	3	omaraflak/audio-transcript	insufficient_evidence	0	1	audio transcription web app using Whisper; speech-to-text and OpenAI not stated (literal reading)
+20	speech-to-text transcription app using OpenAI Whisper	4	Sarracin0/Audio-to-text	insufficient_evidence	0	1	speech-to-text transcriber using Whisper; OpenAI not stated (literal reading)
+20	speech-to-text transcription app using OpenAI Whisper	5	mmohsin7/Transcribo	relevant	1	1	audio transcription using OpenAI Whisper

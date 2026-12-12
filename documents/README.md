@@ -9,6 +9,7 @@ Read these in this order. If two documents disagree, the one higher in the list 
 | [spec.md](spec.md) | Feature spec: user stories and acceptance scenarios per feature (F1–F13). Use it to check whether a feature is done. |
 | [team-split.md](team-split.md) | Who owns which feature and folder, the handoffs between members, and the order of work. |
 | [course-brief.md](course-brief.md) | The instructor's brief: mandatory components, deliverables, grading. |
+| [search-evaluation.md](search-evaluation.md) | F12 results: LSH recall@10, time and memory (STA-13) and precision@5 of free-text search, with the corpus limitations. |
 | [contracts.md](contracts.md) | Kafka message and MongoDB document shapes, topic and collection names, config keys (STA-5). The same shapes are case classes in `modules/common`. |
 
 The Word and PDF versions of the ERD live in the team's shared project files. These Markdown copies are the ones to keep up to date in the repo.

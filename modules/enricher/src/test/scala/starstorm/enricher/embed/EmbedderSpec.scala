@@ -1,6 +1,6 @@
 package starstorm.enricher.embed
 
-import starstorm.enricher.lsh.LshIndex
+import starstorm.common.lsh.LshIndex
 
 class EmbedderSpec extends munit.FunSuite {
 

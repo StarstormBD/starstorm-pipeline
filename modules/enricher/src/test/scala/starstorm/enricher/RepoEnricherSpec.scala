@@ -2,10 +2,10 @@ package starstorm.enricher
 
 import java.time.Instant
 
+import starstorm.common.lsh.LshIndex
 import starstorm.common.model.{EnrichReason, RepoToEnrich, TextSource}
 import starstorm.enricher.embed.FakeEmbedder
 import starstorm.enricher.github.GitHubRepo
-import starstorm.enricher.lsh.LshIndex
 
 /** RepoEnricher's decisions, with a fake embedder and a store that only records the calls. */
 class RepoEnricherSpec extends munit.FunSuite {
